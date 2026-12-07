@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Come sta Leo</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#556b2f">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: tenera, calma, rassicurante; frasi corte, niente ansia
+   IDEA: un foglio di adesivi rotondi da toccare, come il libretto del neonato
+   PICTURE: la griglia di grandi pulsanti-adesivo è il cuore della prima schermata
+   COLOUR and TYPE: verde militare dominante, burro di supporto, corallo come accento; Fredoka + Nunito
+   LAYOUT: una colonna per il telefono, barra in basso con 5 sezioni, fogli che salgono dal basso */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#12151d);--ink:light-dark(#1d2433,#eef1f7);--mute:light-dark(#5f6880,#a5adc2);--sky:light-dark(#556b2f,#8fa35f);--skyb:light-dark(#eef2e3,#232b19);--butter:#ffd166;--coral:light-dark(#e8603f,#ff8a6b);--card:light-dark(#f5f7fc,#1a1f2b);--line:light-dark(#e1e6f0,#2a3142)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip;padding-bottom:96px}
+h1,h2,h3{font-family:Fredoka,Nunito,sans-serif;font-weight:600;line-height:1.1;margin:0;text-wrap:balance}
+h1{font-size:34px}h2{font-size:24px}h3{font-size:19px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+input,select,textarea{width:100%;font-size:17px;padding:12px 14px;border-radius:14px;border:2px solid var(--line);background:var(--bg);min-height:48px}
+textarea{min-height:80px;resize:vertical}
+label{display:block;font-weight:700;font-size:15px;margin:12px 0 6px}
+.wrap{max-width:640px;margin:0 auto;padding:0 16px}
+.muted{color:var(--mute);font-size:15px}
+.btn{border:0;border-radius:16px;min-height:52px;padding:12px 18px;font-weight:800;background:var(--card);width:100%}
+.btn.p{background:var(--sky);color:#fff}.btn.c{background:var(--coral);color:#fff}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1 1 140px}
+.chip{border:2px solid var(--line);background:var(--bg);border-radius:999px;padding:10px 16px;font-weight:700;min-height:46px}
+.chip.on{background:var(--sky);border-color:var(--sky);color:#fff}
+.card{background:var(--card);border-radius:20px;padding:16px;margin:12px 0}
+.hidden{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--sky);color:#fff;padding:22px 0 26px;border-radius:0 0 28px 28px}
+.top .muted{color:#ffffffd9}
+.now{display:flex;align-items:center;gap:14px;margin-top:14px;background:#ffffff26;border-radius:18px;padding:12px 14px}
+.now svg{flex:none;width:44px;height:44px}
+.now b{font-size:19px;display:block;line-height:1.2}
+.banner{background:var(--butter);color:#3a2c00;border-radius:16px;padding:12px 14px;margin:12px 0;font-weight:700}
+</style>
+<style>
+.auth{max-width:480px;margin:0 auto;padding:28px 18px 40px}
+.auth .logo{width:84px;height:84px;border-radius:24px;display:block;margin-bottom:14px}
+#pushCard.warn{outline:3px solid var(--butter)}
+</style>
+<section id="v-auth" class="auth hidden">
+  <img class="logo" src="icon-192.png" alt="">
+  <h1>Come sta Leo</h1>
+  <p class="muted" id="authHint">Bentornata! Entra con email e password.</p>
+  <div class="row" id="aTabs" style="margin:14px 0"><button class="chip on" data-am="login" type="button">Entra</button><button class="chip" data-am="signup" type="button">È la prima volta</button></div>
+  <form id="authForm">
+    <div id="fName" class="hidden"><label for="aName">Il tuo nome</label><input id="aName" placeholder="Es. Nonna, Erica, Zia Rebecca" autocomplete="nickname"></div>
+    <div id="fCreds"><label for="aEmail">Email</label><input id="aEmail" type="email" autocomplete="email" inputmode="email">
+    <label for="aPass">Password</label><input id="aPass" type="password" autocomplete="current-password"></div>
+    <div id="fCode" class="hidden"><label for="aCode">Codice famiglia</label><input id="aCode" autocapitalize="characters" placeholder="Te lo dà Rebecca"></div>
+    <div id="fMom" class="hidden sw" style="background:none;padding:12px 0"><div><b>Sono la mamma</b><span class="muted">Solo per Erica: ha anche il diario privato</span></div><button class="tog" id="fMomTog" type="button" aria-label="Sono la mamma" aria-pressed="false"></button></div>
+    <button class="btn p" id="authGo" style="margin-top:18px">Entra</button>
+  </form>
+</section>
+<div id="appWrap" class="hidden">
+<header class="top">
+  <div class="wrap">
+    <p class="muted" id="hello" style="margin:0 0 4px">Ciao!</p>
+    <h1 id="ttl">Come sta Leo?</h1>
+    <div class="now" id="nowBox"><span id="nowIc" style="display:flex"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="22" fill="#ffffff40"/><circle cx="24" cy="24" r="14" fill="#fff"/></svg></span><div><b id="nowT">In attesa di novità</b><span class="muted" id="nowS">Qui compare l'ultimo aggiornamento</span></div></div>
+  </div>
+</header>
+
+<main class="wrap">
+  <div id="msgBar" class="banner hidden"></div>
+
+  <!-- ===== LEO ===== -->
+  <style>
+  .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:18px 0 6px}
+  .st{border:0;border-radius:24px;min-height:120px;padding:14px 10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;font-weight:800;font-size:18px;color:#1d2433;box-shadow:0 3px 0 #0000001a;transition:transform .12s}
+  .st:active{transform:scale(.96)}
+  .st svg{width:52px;height:52px}
+  .quick{display:flex;gap:8px;overflow-x:auto;padding:4px 0 8px;scroll-snap-type:x mandatory}.quick .chip{flex:none;scroll-snap-align:start}
+  .feed{list-style:none;margin:0;padding:0}
+  .feed li{display:grid;grid-template-columns:52px minmax(0,1fr);gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}
+  .feed time{font-weight:800;font-size:16px;white-space:nowrap}
+  .feed .who{color:var(--mute);font-size:14px}
+  .tag{display:inline-block;font-size:13px;font-weight:700;border-radius:999px;padding:1px 9px;background:var(--skyb);color:var(--sky);margin-left:6px}
+  .send{display:flex;gap:8px;margin-top:8px}.send input{flex:1}.send .btn{width:auto;flex:none}
+  </style>
+  <section id="v-leo" class="view">
+    <div id="apptBanner" class="banner hidden"></div>
+    <div class="grid" id="grid"></div>
+    <p class="muted" style="text-align:center;margin:4px 0 16px">Tocca un pulsante: poi scegli se avvisare Erica o salvarlo solo nel diario.</p>
+    <div class="card">
+      <h3>Messaggi</h3>
+      <div class="quick" id="quick"></div>
+      <ul class="feed" id="chatFeed"></ul>
+      <form class="send" id="chatForm"><input id="chatIn" placeholder="Scrivi un messaggio…" autocomplete="off" aria-label="Messaggio"><button class="btn p">Invia</button></form>
+    </div>
+  </section>
+
+  <!-- ===== GIORNATA ===== -->
+  <style>
+  .sum{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}
+  .sum div{background:var(--card);border-radius:18px;padding:14px}
+  .sum b{display:block;font-family:Fredoka,sans-serif;font-size:30px;line-height:1.1}
+  .hint{background:var(--skyb);border-radius:18px;padding:14px 16px;margin:12px 0}
+  .hint p{margin:4px 0}
+  </style>
+  <section id="v-giorno" class="view hidden">
+    <h2 style="margin-top:20px">La giornata di Leo</h2>
+    <label for="dayPick">Giorno</label>
+    <input type="date" id="dayPick">
+    <div class="sum" id="sum"></div>
+    <div class="hint" id="hint"></div>
+    <h3 style="margin-top:18px">Tutto quello che è successo</h3>
+    <ul class="feed" id="dayFeed"></ul>
+  </section>
+
+  <!-- ===== ALBUM ===== -->
+  <style>
+  .pics{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:12px}
+  .pic{background:var(--card);border-radius:18px;overflow:hidden}
+  .pic img{width:100%;aspect-ratio:1;object-fit:cover;display:block;background:var(--skyb)}
+  .pic div{padding:8px 10px;font-size:14px}
+  .pic .first{color:var(--coral);font-weight:800}
+  .pic button{border:0;background:none;color:var(--mute);font-size:13px;padding:4px 0;min-height:32px}
+  </style>
+  <section id="v-album" class="view hidden">
+    <h2 style="margin-top:20px">Album di Leo</h2>
+    <p class="muted">Le foto le vedono tutti. Le "prime volte" serviranno per l'album del primo anno.</p>
+    <div class="card" id="picForm">
+      <label for="picFile">Foto</label><input type="file" id="picFile" accept="image/*">
+      <label for="picCap">Due parole</label><input id="picCap" placeholder="Es. faccia buffa con la zia">
+      <label for="picFirst">È una prima volta?</label>
+      <select id="picFirst"><option value="">No, è un ricordo</option><option>Primo sorriso</option><option>Prima risata</option><option>Si gira da solo</option><option>Primo dentino</option><option>Prima pappa</option><option>Sta seduto</option><option>Primi passi</option><option>Prima parola</option><option>Altra prima volta</option></select>
+      <button class="btn p" id="picSave" style="margin-top:14px">Aggiungi all'album</button>
+    </div>
+    <div class="row" style="margin-top:6px"><button class="chip on" data-pf="all">Tutte</button><button class="chip" data-pf="first">Prime volte</button><button class="chip" id="exportBtn">Esporta per l'album</button></div>
+    <div class="pics" id="pics"></div>
+  </section>
+
+  <!-- ===== MIO (privato) ===== -->
+  <style>
+  .lock{display:flex;gap:10px;align-items:center;background:var(--skyb);border-radius:16px;padding:10px 14px;font-weight:700;margin-top:14px}
+  .seg{display:flex;gap:8px;margin:14px 0;flex-wrap:wrap}.seg .chip{flex:1;padding:10px 8px;font-size:15px}
+  .item{background:var(--card);border-radius:18px;padding:12px 14px;margin:10px 0}
+  .item img{max-width:100%;border-radius:12px;margin-top:8px;display:block}
+  .item .d{font-weight:800}.item button{border:0;background:none;color:var(--mute);font-size:14px;padding:6px 0;min-height:36px}
+  .fig{position:relative;min-height:200px;margin:10px 0}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+  </style>
+  <section id="v-mio" class="view hidden">
+    <h2 style="margin-top:20px">Il mio diario di Leo</h2>
+    <div class="lock"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="3" fill="currentColor"/><path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="2.4" fill="none"/></svg><span>Quello che salvi qui lo vedi solo tu.</span></div>
+    <div class="seg"><button class="chip on" data-ms="note">Note</button><button class="chip" data-ms="app">Appuntamenti</button><button class="chip" data-ms="cre">Crescita</button></div>
+
+    <div id="ms-note">
+      <div class="card">
+        <label for="nDate">Giorno</label><input type="date" id="nDate">
+        <label for="nText">Cosa è successo</label><textarea id="nText" placeholder="Es. gli è uscita una bollicina sulla guancia"></textarea>
+        <label for="nFile">Foto (se serve)</label><input type="file" id="nFile" accept="image/*">
+        <label>Chi la vede</label>
+        <div class="row"><button class="chip on" data-nl="me">Solo io</button><button class="chip" data-nl="all">Tutti</button></div>
+        <button class="btn p" id="nSave" style="margin-top:14px">Salva nota</button>
+      </div>
+      <div class="row"><input type="search" id="nSearch" placeholder="Cerca una parola" aria-label="Cerca nelle note"><input type="date" id="nFilter" aria-label="Filtra per giorno"></div>
+      <div id="noteList"></div>
+    </div>
+
+    <div id="ms-app" class="hidden">
+      <div class="card">
+        <div class="row"><div><label for="aDate">Giorno</label><input type="date" id="aDate"></div><div><label for="aTime">Ora</label><input type="time" id="aTime"></div></div>
+        <label for="aType">Da chi</label>
+        <select id="aType"><option>Pediatra</option><option>Vaccino</option><option>Osteopata</option><option>Visita specialistica</option><option>Altro</option></select>
+        <label for="aNote">Note</label><input id="aNote" placeholder="Es. portare il libretto">
+        <button class="btn p" id="aSave" style="margin-top:14px">Salva appuntamento</button>
+      </div>
+      <div id="appList"></div>
+    </div>
+
+    <div id="ms-cre" class="hidden">
+      <div class="card">
+        <label for="cDate">Giorno</label><input type="date" id="cDate">
+        <div class="row"><div><label for="cKg">Peso (kg)</label><input id="cKg" inputmode="decimal" placeholder="6,2"></div><div><label for="cCm">Lunghezza (cm)</label><input id="cCm" inputmode="decimal" placeholder="61"></div></div>
+        <button class="btn p" id="cSave" style="margin-top:14px">Salva misura</button>
+      </div>
+      <div class="fig"><svg id="creChart" aria-label="Grafico del peso"></svg></div>
+      <div id="creList"></div>
+    </div>
+  </section>
+
+  <!-- ===== INFO ===== -->
+  <style>
+  .sw{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--card);border-radius:20px;padding:16px;margin:12px 0}
+  .sw b{display:block;font-size:18px}
+  .tog{flex:none;width:72px;height:42px;border-radius:999px;border:0;background:var(--line);position:relative}
+  .tog::after{content:"";position:absolute;top:4px;left:4px;width:34px;height:34px;border-radius:50%;background:#fff;transition:left .15s}
+  .tog.on{background:var(--coral)}.tog.on::after{left:34px}
+  .num{display:flex;justify-content:space-between;gap:10px;padding:12px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .num a{color:var(--sky);font-weight:800;white-space:nowrap}
+  </style>
+  <section id="v-info" class="view hidden">
+    <h2 style="margin-top:20px">Impostazioni e numeri</h2>
+    <div class="sw"><div><b>Silenziatore</b><span class="muted" id="silTxt">Le notifiche sono accese</span></div><button class="tog" id="silTog" aria-label="Silenziatore" aria-pressed="false"></button></div>
+    <div class="card">
+      <h3>Numeri utili</h3>
+      <p class="muted" style="margin:4px 0 0">Tocca un numero per chiamare. Li vedono tutti.</p>
+      <div id="nums"></div>
+      <label for="nuName">Aggiungi: chi è</label><input id="nuName" placeholder="Es. Pediatra, Osteopata, Nonna">
+      <label for="nuTel">Numero</label><input id="nuTel" inputmode="tel" placeholder="Es. 333 123 4567">
+      <button class="btn p" id="nuSave" style="margin-top:12px">Aggiungi numero</button>
+    </div>
+    <div class="card">
+      <h3>Chi sei</h3>
+      <label for="meName">Il tuo nome</label><input id="meName">
+      <div class="sw" style="background:var(--bg);padding:12px 0"><div><b>Sono la mamma</b><span class="muted">Per Erica: le risposte pronte cambiano</span></div><button class="tog" id="momTog" aria-label="Sono la mamma" aria-pressed="false"></button></div>
+      <button class="btn" id="meSave">Salva</button>
+    </div>
+    <div class="card" id="pushCard"><h3>Notifiche su questo telefono</h3><p class="muted" id="pushTxt" style="margin:6px 0 10px">Controllo…</p><button class="btn c hidden" id="pushBtn">Attiva le notifiche</button></div>
+    <button class="btn hidden" id="installBtn" style="margin-bottom:12px">Installa l'app sul telefono</button>
+    <button class="btn" id="logout" style="background:none;color:var(--mute)">Esci</button>
+  </section>
+</main>
+
+</div>
+<!-- ===== NAV + FOGLIO + BENVENUTO ===== -->
+<style>
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav button{flex:1;max-width:130px;border:0;background:none;padding:8px 2px 10px;font-size:13px;font-weight:700;color:var(--mute);display:flex;flex-direction:column;align-items:center;gap:2px;min-height:64px;position:relative}
+nav button svg{width:28px;height:28px}
+nav button.on{color:var(--sky)}
+nav .dot{position:absolute;top:6px;right:calc(50% - 20px);width:12px;height:12px;border-radius:50%;background:var(--coral)}
+.veil{position:fixed;inset:0;background:#0007;z-index:10;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--bg);width:100%;max-width:640px;border-radius:28px 28px 0 0;padding:22px 18px calc(22px + env(safe-area-inset-bottom));max-height:88vh;overflow:auto}
+.sheet .opts{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}
+.toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:16px;font-weight:700;z-index:20;max-width:92vw;box-shadow:0 6px 20px #0004}
+</style>
+<nav id="nav" class="hidden">
+  <button data-v="leo" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="10.5" r="1.2" fill="currentColor"/><circle cx="15" cy="10.5" r="1.2" fill="currentColor"/><path d="M8.5 14.5q3.5 3 7 0" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>Leo<span class="dot hidden" id="dotLeo"></span></button>
+  <button data-v="giorno"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 10h16M9 3v4M15 3v4" stroke="currentColor" stroke-width="2"/></svg>Giornata</button>
+  <button data-v="album"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="10" r="2" fill="currentColor"/><path d="M4 18l5-5 4 4 3-3 4 4" stroke="currentColor" stroke-width="2" fill="none"/></svg>Album</button>
+  <button data-v="mio"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.5 10V7.5a3.5 3.5 0 0 1 7 0V10" stroke="currentColor" stroke-width="2" fill="none"/></svg>Mio diario</button>
+  <button data-v="info"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>Info</button>
+</nav>
+
+<div class="veil hidden" id="veil"><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
+<div class="toast hidden" id="toast" role="status"></div>
+
+<script>
+{
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const hm=ts=>{const d=new Date(ts);return pad(d.getHours())+':'+pad(d.getMinutes())};
+const dayStr=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const today=()=>dayStr(new Date());
+const parseDay=s=>{const [y,m,d]=String(s).split('-').map(Number);return new Date(y,m-1,d)};
+const itDate=s=>parseDay(s).toLocaleDateString('it-IT',{weekday:'short',day:'numeric',month:'long'});
+const dur=min=>{min=Math.round(min);const h=Math.floor(min/60),m=min%60;return h?`${h} h ${m?m+' min':''}`.trim():`${m} min`};
+const num=s=>{const n=parseFloat(String(s).replace(',','.'));return isNaN(n)?null:n};
+
+const IC={
+ smile:'<circle cx="26" cy="26" r="22" fill="#fff8"/><circle cx="19" cy="22" r="3" fill="#1d2433"/><circle cx="33" cy="22" r="3" fill="#1d2433"/><path d="M16 30q10 10 20 0" stroke="#1d2433" stroke-width="3.5" fill="none" stroke-linecap="round"/>',
+ cloud:'<path d="M14 36h24a8 8 0 0 0 0-16 11 11 0 0 0-21-2 9 9 0 0 0-3 18z" fill="#fff9"/><path d="M19 30q7-5 14 0" stroke="#1d2433" stroke-width="3" fill="none" stroke-linecap="round"/><circle cx="20" cy="25" r="2" fill="#1d2433"/><circle cx="32" cy="25" r="2" fill="#1d2433"/>',
+ moon:'<path d="M34 8a18 18 0 1 0 10 28A15 15 0 0 1 34 8z" fill="#fff9"/><circle cx="34" cy="16" r="2" fill="#1d2433"/><circle cx="40" cy="26" r="1.6" fill="#1d2433"/>',
+ sun:'<circle cx="26" cy="26" r="10" fill="#fff9"/><g stroke="#1d2433" stroke-width="3" stroke-linecap="round"><path d="M26 6v6M26 40v6M6 26h6M40 26h6M12 12l4 4M36 36l4 4M40 12l-4 4M12 40l4-4"/></g>',
+ bottle:'<rect x="17" y="16" width="18" height="28" rx="7" fill="#fff9"/><path d="M20 16v-4h12v4" fill="#fff9"/><path d="M23 12q3-8 6 0" fill="#1d2433"/><path d="M17 30h18" stroke="#1d2433" stroke-width="2.5"/>',
+ diaper:'<path d="M8 16h36v6q-4 18-18 20Q12 40 8 22z" fill="#fff9"/><path d="M8 22h8q10 14 20 0h8" stroke="#1d2433" stroke-width="2.5" fill="none"/>',
+ heart:'<path d="M26 42S8 31 8 19a9 9 0 0 1 18-3 9 9 0 0 1 18 3c0 12-18 23-18 23z" fill="#fff9"/>',
+ drop:'<path d="M26 6q14 18 14 26a14 14 0 0 1-28 0q0-8 14-26z" fill="#fff9"/><path d="M20 32a6 6 0 0 0 6 6" stroke="#1d2433" stroke-width="3" fill="none" stroke-linecap="round"/>'
+};
+const svg=k=>`<svg viewBox="0 0 52 52" aria-hidden="true">${IC[k]||IC.smile}</svg>`;
+const STATI=[
+ {k:'divertito',t:'Divertito',ic:'smile',c:'#ffd166'},
+ {k:'nervoso',t:"Un po' nervoso",ic:'cloud',c:'#ffb4a2',q:'Perché era nervoso?',o:['Voleva mangiare','Aveva sonno','Pannolino da cambiare','Voleva le coccole','Ancora non so']},
+ {k:'dorme',t:'Dorme',ic:'moon',c:'#b8c7ff'},
+ {k:'sveglio',t:'Si è svegliato',ic:'sun',c:'#ffe29a'},
+ {k:'pappa',t:'Pappa',ic:'bottle',c:'#bfeccf',q:'Quanto ha mangiato?',o:['Poco','Normale','Tanto'],ml:true},
+ {k:'pannolino',t:'Pannolino',ic:'diaper',c:'#cfe0ff',q:"Cosa c'era?",o:['Pipì','Cacca','Tutte e due']},
+ {k:'coccole',t:'Coccole',ic:'heart',c:'#ffc8dd'},
+ {k:'medicina',t:'Medicina o febbre',ic:'drop',c:'#e2d3ff',med:true}
+];
+const SK=Object.fromEntries(STATI.map(s=>[s.k,s]));
+const QUICK_CARER=['Tutto bene','Ha mangiato','Ha fatto il ruttino','Dorme tranquillo','Stiamo giocando','Ti chiamo io'];
+const QUICK_MOM=['Ok, grazie!','Che bello','Dagli il latte','Mettilo a nanna','Chiamami quando puoi','Arrivo tra poco'];
+
+const cfg=window.LEO_CONFIG||{};
+let sb=null,uid=null,me={nome:'',mamma:false},sil=false,persone={},eventi=[],foto=[],numeri=[],priv={note:[],app:[],cre:[]},urls={};
+let unseen=0,view='leo',started=false;
+
+function toast(t){const el=$('#toast');el.textContent=t;el.classList.remove('hidden');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.add('hidden'),3500)}
+function bar(t){const el=$('#msgBar');if(!t){el.classList.add('hidden');return}el.textContent=t;el.classList.remove('hidden')}
+function who(id){return id===uid?'Tu':(persone[id]?.nome||'Qualcuno')}
+function describe(e){
+ if(e.tipo==='msg')return e.testo||'';
+ if(e.tipo==='nota')return 'Nota: '+(e.testo||'');
+ const s=SK[e.tipo];let t=s?s.t:e.tipo;
+ if(e.opt)t+=' · '+e.opt; if(e.ml)t+=` · ${e.ml} ml`; if(e.farmaco)t+=' · '+e.farmaco; if(e.temp)t+=` · ${e.temp}°`;
+ if(e.durata)t+=` · ha dormito ${dur(e.durata)}`; if(e.nota)t+=' — '+e.nota; return t;
+}
+function li(e){return `<li><time>${hm(e.ts)}</time><div>${esc(describe(e))}${e.avvisa===false?'<span class="tag">solo diario</span>':''}<div class="who">${esc(who(e.da))}</div></div></li>`}
+
+/* ---------- accesso ---------- */
+let amode='login';
+function showAuth(mode){
+ amode=mode||amode;
+ $('#appWrap').classList.add('hidden');$('#nav').classList.add('hidden');$('#v-auth').classList.remove('hidden');
+ $$('[data-am]').forEach(b=>b.classList.toggle('on',b.dataset.am===amode));
+ $('#aTabs').classList.toggle('hidden',amode==='code');
+ $('#fName').classList.toggle('hidden',amode==='login');
+ $('#fCode').classList.toggle('hidden',amode==='login');
+ $('#fCreds').classList.toggle('hidden',amode==='code');
+ $('#fMom').classList.toggle('hidden',amode==='login');
+ $('#authGo').textContent=amode==='login'?'Entra':amode==='code'?'Entra in famiglia':'Crea il mio accesso';
+ $('#authHint').textContent=amode==='code'?'Ultimo passo: scrivi il codice famiglia che ti ha dato Rebecca.':amode==='signup'?'La prima volta: scegli una password e scrivi il codice famiglia.':'Bentornata! Entra con email e password.';
+}
+$$('[data-am]').forEach(b=>b.addEventListener('click',()=>showAuth(b.dataset.am)));
+let momSel=false;
+$('#fMomTog').addEventListener('click',()=>{momSel=!momSel;$('#fMomTog').classList.toggle('on',momSel);$('#fMomTog').setAttribute('aria-pressed',momSel)});
+$('#authForm').addEventListener('submit',async e=>{
+ e.preventDefault();
+ const em=$('#aEmail').value.trim(),pw=$('#aPass').value,nm=$('#aName').value.trim(),cd=$('#aCode').value.trim();
+ const b=$('#authGo');b.disabled=true;
+ try{
+  if(amode==='login'){
+   const {error}=await sb.auth.signInWithPassword({email:em,password:pw});
+   if(error)throw new Error('Email o password sbagliate');
+  }else{
+   if(!nm||!cd)throw new Error('Scrivi il tuo nome e il codice famiglia');
+   if(amode==='signup'){
+    if(pw.length<6)throw new Error('La password deve avere almeno 6 caratteri');
+    const {data,error}=await sb.auth.signUp({email:em,password:pw});
+    if(error)throw new Error(/registered/i.test(error.message)?'Questa email ha già un accesso: usa "Entra"':'Non riesco a creare l\'accesso');
+    if(!data.session)throw new Error('Accesso creato ma serve la conferma email: avvisa Rebecca');
+   }
+   const {data:s}=await sb.auth.getSession();uid=s.session?.user.id;
+   const {data:ok,error}=await sb.rpc('entra',{codice_in:cd,nome_in:nm,mamma_in:momSel});
+   if(error||!ok)throw new Error('Codice famiglia sbagliato');
+  }
+  await afterLogin();
+ }catch(err){toast(err.message||'Qualcosa non va, riprova')}
+ b.disabled=false;
+});
+async function afterLogin(){
+ const {data:{session}}=await sb.auth.getSession();
+ if(!session){showAuth('login');return}
+ uid=session.user.id;
+ const {data:row}=await sb.from('membri').select('*').eq('user_id',uid).maybeSingle();
+ if(!row){showAuth('code');return}
+ me={nome:row.nome,mamma:!!row.mamma};sil=!!row.silenzio;
+ $('#v-auth').classList.add('hidden');$('#appWrap').classList.remove('hidden');$('#nav').classList.remove('hidden');
+ applyMe();renderSil();
+ if(!started){started=true;await start()}
+}
+$('#logout').addEventListener('click',async()=>{await sb.auth.signOut();location.reload()});
+
+/* ---------- vista ---------- */
+function show(v){view=v;$$('.view').forEach(s=>s.classList.toggle('hidden',s.id!=='v-'+v));$$('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));if(v==='leo'){unseen=0;$('#dotLeo').classList.add('hidden')}if(v==='giorno')renderDay();if(v==='mio')renderMio();window.scrollTo(0,0)}
+$('#nav').addEventListener('click',e=>{const b=e.target.closest('button[data-v]');if(b)show(b.dataset.v)});
+
+/* ---------- pulsanti ---------- */
+$('#grid').innerHTML=STATI.map(s=>`<button class="st" data-k="${s.k}" style="background:${s.c}">${svg(s.ic)}<span>${esc(s.t)}</span></button>`).join('');
+$('#grid').addEventListener('click',e=>{const b=e.target.closest('.st');if(b)openSheet(SK[b.dataset.k])});
+function closeSheet(){$('#veil').classList.add('hidden')}
+$('#veil').addEventListener('click',e=>{if(e.target.id==='veil')closeSheet()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
+function openSheet(s){
+ let opt='';const sh=$('#sheet');
+ sh.innerHTML=`<div style="display:flex;align-items:center;gap:12px"><span style="background:${s.c};border-radius:18px;padding:6px;display:flex">${svg(s.ic).replace('<svg','<svg width="44" height="44"')}</span><h2>${esc(s.t)}</h2></div>
+ ${s.o?`<h3 style="margin-top:16px">${esc(s.q)}</h3><div class="opts">${s.o.map(o=>`<button class="chip" data-o="${esc(o)}">${esc(o)}</button>`).join('')}</div>`:''}
+ ${s.ml?'<label for="shMl">Millilitri (se li sai)</label><input id="shMl" inputmode="numeric" placeholder="Es. 120">':''}
+ ${s.med?'<label for="shFar">Cosa gli hai dato</label><input id="shFar" placeholder="Es. paracetamolo gocce"><label for="shTemp">Temperatura (se l\'hai misurata)</label><input id="shTemp" inputmode="decimal" placeholder="Es. 37,8">':''}
+ <label for="shNota">Vuoi aggiungere qualcosa?</label><input id="shNota" placeholder="Facoltativo">
+ <div class="row" style="margin-top:18px"><button class="btn c" data-send="1">${me.mamma?'Avvisa tutti':'Avvisa Erica'}</button><button class="btn" data-send="0">Solo nel diario</button></div>
+ <button class="btn" data-x style="margin-top:10px;background:none;color:var(--mute)">Annulla</button>`;
+ sh.onclick=async ev=>{
+  const o=ev.target.closest('[data-o]');
+  if(o){opt=o.dataset.o;sh.querySelectorAll('[data-o]').forEach(c=>c.classList.toggle('on',c===o));return}
+  if(ev.target.closest('[data-x]')){closeSheet();return}
+  const b=ev.target.closest('[data-send]');if(!b)return;
+  const e2={tipo:s.k,ts:Date.now(),avvisa:b.dataset.send==='1'};
+  if(opt)e2.opt=opt;
+  const n=$('#shNota')?.value.trim();if(n)e2.nota=n.slice(0,300);
+  if(s.ml){const m=num($('#shMl').value);if(m)e2.ml=Math.round(m)}
+  if(s.med){const f=$('#shFar').value.trim();if(f)e2.farmaco=f.slice(0,120);const t=num($('#shTemp').value);if(t)e2.temp=t}
+  if(s.k==='sveglio'){const last=eventi.find(x=>x.tipo==='dorme'||x.tipo==='sveglio');if(last&&last.tipo==='dorme'&&Date.now()-last.ts<12*3600e3)e2.durata=Math.round((Date.now()-last.ts)/60000)}
+  b.disabled=true;
+  if(await addEvent(e2)){closeSheet();toast(e2.avvisa?'Inviato!':'Salvato nel diario')}else b.disabled=false;
+ };
+ $('#veil').classList.remove('hidden');
+}
+async function addEvent(e){
+ const {data,error}=await sb.from('eventi').insert({...e,da:uid}).select().single();
+ if(error){toast('Non sono riuscita a salvare, controlla la connessione');return false}
+ if(!eventi.some(x=>x.id===data.id)){eventi.unshift(data);eventi.sort((a,b)=>b.ts-a.ts);renderLeo()}
+ if(data.avvisa)sb.functions.invoke('avvisa',{body:{id:data.id,testo:describe(data)}}).catch(()=>{});
+ return true;
+}
+
+/* ---------- chat ---------- */
+function renderQuick(){$('#quick').innerHTML=(me.mamma?QUICK_MOM:QUICK_CARER).map(q=>`<button class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join('')}
+$('#quick').addEventListener('click',async e=>{const b=e.target.closest('[data-q]');if(b&&await addEvent({tipo:'msg',testo:b.dataset.q,ts:Date.now(),avvisa:true}))toast('Inviato!')});
+$('#chatForm').addEventListener('submit',async e=>{e.preventDefault();const t=$('#chatIn').value.trim();if(!t)return;if(await addEvent({tipo:'msg',testo:t.slice(0,500),ts:Date.now(),avvisa:true}))$('#chatIn').value=''});
+function renderLeo(){
+ const t0=parseDay(today()).getTime();
+ const msgs=eventi.filter(e=>e.ts>=t0&&e.avvisa!==false).slice(0,12);
+ $('#chatFeed').innerHTML=msgs.length?msgs.map(li).join(''):'<li style="display:block" class="muted">Ancora niente oggi. Il primo aggiornamento comparirà qui.</li>';
+ const last=eventi.find(e=>e.tipo!=='msg'&&e.tipo!=='nota');
+ if(last){const s=SK[last.tipo];$('#nowIc').innerHTML=svg(s?s.ic:'smile');$('#nowT').textContent=describe(last);$('#nowS').textContent=`${hm(last.ts)} · ${who(last.da)}${last.ts<t0?' · '+new Date(last.ts).toLocaleDateString('it-IT'):''}`}
+}
+
+/* ---------- giornata ---------- */
+$('#dayPick').value=today();$('#dayPick').addEventListener('change',renderDay);
+async function dayEvents(d){
+ const a=parseDay(d).getTime(),b=a+864e5;
+ const oldest=eventi.length?eventi[eventi.length-1].ts:Infinity;
+ if(a>=oldest)return eventi.filter(e=>e.ts>=a&&e.ts<b);
+ const {data}=await sb.from('eventi').select('*').gte('ts',a).lt('ts',b).order('ts',{ascending:false});return data||[];
+}
+function sleepMin(list,isToday){const asc=[...list].sort((x,y)=>x.ts-y.ts);let tot=0,st=null;for(const e of asc){if(e.tipo==='dorme')st=e.ts;else if(e.tipo==='sveglio'&&st){tot+=(e.ts-st)/6e4;st=null}}if(st&&isToday)tot+=(Date.now()-st)/6e4;return{tot,dorme:!!st}}
+async function renderDay(){
+ const d=$('#dayPick').value||today(),isToday=d===today();const list=await dayEvents(d);
+ const pappe=list.filter(e=>e.tipo==='pappa'),ml=pappe.reduce((a,e)=>a+(e.ml||0),0);
+ const cacche=list.filter(e=>e.tipo==='pannolino'&&/Cacca|Tutte/.test(e.opt||'')).length,cambi=list.filter(e=>e.tipo==='pannolino').length,sl=sleepMin(list,isToday);
+ $('#sum').innerHTML=[[pappe.length,'pappe'+(ml?` · ${ml} ml`:'')],[cacche,'cacche'],[sl.tot?dur(sl.tot):'0 min','di nanna'],[cambi,'pannolini cambiati']].map(([a,b])=>`<div><b>${esc(a)}</b><span class="muted">${esc(b)}</span></div>`).join('');
+ const h=[],lp=pappe[0];
+ if(isToday){
+  h.push('<h3>Come lo troverai</h3>');if(sl.dorme)h.push('<p>Adesso sta dormendo.</p>');
+  if(lp){const ago=(Date.now()-lp.ts)/6e4;h.push(`<p>Ultima pappa alle <b>${hm(lp.ts)}</b> (${dur(ago)} fa)${lp.opt?', ha mangiato '+esc(lp.opt.toLowerCase()):''}.</p>`);if(ago>180)h.push("<p>È passato un po': potrebbe avere fame presto.</p>")}else h.push('<p>Nessuna pappa segnata oggi.</p>');
+  const nerv=list.filter(e=>e.tipo==='nervoso').length;if(nerv)h.push(`<p>Un po' nervoso ${nerv} ${nerv>1?'volte':'volta'}.</p>`);
+  const med=list.filter(e=>e.tipo==='medicina');if(med.length)h.push(`<p><b>Medicina data alle ${med.map(m=>hm(m.ts)).join(', ')}.</b> Controlla prima di ridargliela.</p>`);
+ }else h.push(`<h3>${esc(itDate(d))}</h3><p>${list.length?'Ecco il riassunto di quel giorno.':'Niente segnato quel giorno.'}</p>`);
+ $('#hint').innerHTML=h.join('');
+ $('#dayFeed').innerHTML=list.length?list.map(li).join(''):'<li style="display:block" class="muted">Niente da mostrare.</li>';
+}
+
+/* ---------- foto ---------- */
+async function shrink(file){
+ try{const img=await createImageBitmap(file);const k=Math.min(1,1600/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);return await new Promise(r=>c.toBlob(r,'image/jpeg',0.82))}catch{return file}
+}
+async function upload(file,privato){
+ const blob=await shrink(file);const path=(privato?`privato/${uid}/`:`${uid}/`)+crypto.randomUUID()+'.jpg';
+ const {error}=await sb.storage.from('foto').upload(path,blob,{contentType:'image/jpeg'});if(error)throw error;return path;
+}
+async function ensureUrls(paths){
+ const need=[...new Set(paths.filter(p=>p&&!urls[p]))];if(!need.length)return;
+ const {data}=await sb.storage.from('foto').createSignedUrls(need,60*60*12);(data||[]).forEach(x=>{if(x.signedUrl)urls[x.path]=x.signedUrl});
+}
+const src=p=>urls[p]||'';
+let pf='all';
+$$('[data-pf]').forEach(b=>b.addEventListener('click',()=>{pf=b.dataset.pf;$$('[data-pf]').forEach(c=>c.classList.toggle('on',c===b));renderPics()}));
+async function renderPics(){
+ const l=foto.filter(f=>pf==='all'||f.prima);await ensureUrls(l.map(f=>f.path));
+ $('#pics').innerHTML=l.length?l.map(f=>`<div class="pic"><img src="${esc(src(f.path))}" alt="${esc(f.didascalia||'Foto di Leo')}" loading="lazy"><div>${f.prima?`<div class="first">${esc(f.prima)}</div>`:''}${esc(f.didascalia||'')}<div class="muted">${esc(new Date(f.ts).toLocaleDateString('it-IT'))} · ${esc(who(f.da))}</div>${f.da===uid?`<button data-del="${esc(f.id)}">Elimina</button>`:''}</div></div>`).join(''):'<p class="muted">Ancora nessuna foto. Aggiungi la prima!</p>';
+}
+$('#pics').addEventListener('click',async e=>{const b=e.target.closest('[data-del]');if(!b)return;if(b.dataset.ok!=='1'){b.dataset.ok='1';b.textContent='Tocca ancora per eliminare';return}const f=foto.find(x=>x.id===b.dataset.del);const {error}=await sb.from('foto').delete().eq('id',b.dataset.del);if(error){toast('Non riesco a eliminarla');return}if(f)sb.storage.from('foto').remove([f.path]);foto=foto.filter(x=>x.id!==b.dataset.del);renderPics();toast("Foto tolta dall'album")});
+$('#picSave').addEventListener('click',async()=>{
+ const f=$('#picFile').files[0];if(!f){toast('Scegli prima una foto');return}
+ const b=$('#picSave');b.disabled=true;b.textContent='Carico…';
+ try{const path=await upload(f,false);const {data,error}=await sb.from('foto').insert({path,didascalia:$('#picCap').value.trim().slice(0,200),prima:$('#picFirst').value||null,ts:Date.now(),da:uid}).select().single();if(error)throw error;if(!foto.some(x=>x.id===data.id))foto.unshift(data);renderPics();$('#picFile').value='';$('#picCap').value='';$('#picFirst').value='';toast("Aggiunta all'album!")}
+ catch{toast('Non riesco a caricare la foto, riprova')}
+ b.disabled=false;b.textContent="Aggiungi all'album";
+});
+$('#exportBtn').addEventListener('click',async()=>{
+ await ensureUrls(foto.map(f=>f.path));
+ const rows=foto.map(f=>({data:new Date(f.ts).toLocaleDateString('it-IT'),prima_volta:f.prima||'',didascalia:f.didascalia||'',da:who(f.da),foto:src(f.path)}));
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(rows,null,2)],{type:'application/json'}));a.download='album-leo.json';a.click();toast('File scaricato: mandalo a Claude per fare l\'album');
+});
+
+/* ---------- mio diario ---------- */
+let ms='note',nl='me';
+$$('[data-ms]').forEach(b=>b.addEventListener('click',()=>{ms=b.dataset.ms;$$('[data-ms]').forEach(c=>c.classList.toggle('on',c===b));['note','app','cre'].forEach(k=>$('#ms-'+k).classList.toggle('hidden',k!==ms));renderMio()}));
+$$('[data-nl]').forEach(b=>b.addEventListener('click',()=>{nl=b.dataset.nl;$$('[data-nl]').forEach(c=>c.classList.toggle('on',c===b))}));
+['#nDate','#aDate','#cDate'].forEach(s=>$(s).value=today());
+$('#nSearch').addEventListener('input',renderMio);$('#nFilter').addEventListener('change',renderMio);
+async function loadPriv(){
+ const {data}=await sb.from('privato').select('*').eq('user_id',uid).order('giorno',{ascending:false});
+ const r=(data||[]).map(x=>({id:x.id,giorno:x.giorno,ts:x.ts,...(x.dati||{})}));
+ priv.note=r.filter((x,i)=>data[i].tipo==='nota');priv.app=r.filter((x,i)=>data[i].tipo==='app');priv.cre=r.filter((x,i)=>data[i].tipo==='cre');
+ if(view==='mio')renderMio();apptBanner();
+}
+async function addPriv(tipo,giorno,dati){const {error}=await sb.from('privato').insert({tipo,giorno,dati,ts:Date.now(),user_id:uid});if(error)throw error;await loadPriv()}
+$('#nSave').addEventListener('click',async()=>{
+ const t=$('#nText').value.trim(),f=$('#nFile').files[0];if(!t&&!f){toast('Scrivi qualcosa');return}
+ const b=$('#nSave');b.disabled=true;
+ try{
+  const d=$('#nDate').value||today();
+  if(nl==='me'){const path=f?await upload(f,true):'';await addPriv('nota',d,{testo:t.slice(0,2000),path})}
+  else{const ts=d===today()?Date.now():parseDay(d).getTime()+12*36e5;await addEvent({tipo:'nota',testo:t.slice(0,500),ts,avvisa:true});if(f){const path=await upload(f,false);await sb.from('foto').insert({path,didascalia:t.slice(0,200),ts,da:uid})}}
+  $('#nText').value='';$('#nFile').value='';toast(nl==='me'?'Salvata, la vedi solo tu':'Condivisa con tutti');
+ }catch{toast('Non sono riuscita a salvare')}
+ b.disabled=false;
+});
+$('#aSave').addEventListener('click',async()=>{const d=$('#aDate').value;if(!d){toast('Scegli il giorno');return}try{await addPriv('app',d,{ora:$('#aTime').value,tipo:$('#aType').value,note:$('#aNote').value.trim().slice(0,300)});$('#aNote').value='';toast('Appuntamento salvato')}catch{toast('Non sono riuscita a salvare')}});
+$('#cSave').addEventListener('click',async()=>{const kg=num($('#cKg').value),cm=num($('#cCm').value);if(!kg&&!cm){toast('Scrivi peso o lunghezza');return}try{await addPriv('cre',$('#cDate').value||today(),{kg,cm});$('#cKg').value='';$('#cCm').value='';toast('Misura salvata')}catch{toast('Non sono riuscita a salvare')}});
+$('#v-mio').addEventListener('click',async e=>{const b=e.target.closest('[data-pdel]');if(!b)return;if(b.dataset.ok!=='1'){b.dataset.ok='1';b.textContent='Tocca ancora per eliminare';return}const n=priv.note.find(x=>x.id===b.dataset.pdel);const {error}=await sb.from('privato').delete().eq('id',b.dataset.pdel);if(error){toast('Non riesco a eliminarla');return}if(n?.path)sb.storage.from('foto').remove([n.path]);loadPriv()});
+$('#v-mio').addEventListener('click',e=>{const b=e.target.closest('[data-esito]');if(!b)return;const a=priv.app.find(x=>x.id===b.dataset.esito);if(!a)return;const sh=$('#sheet');
+ sh.innerHTML=`<h2>Com'è andata la visita?</h2><p class="muted">${esc(a.tipo)} · ${esc(itDate(a.giorno))}. Lo vedi solo tu.</p><label for="esIn">Scrivi qui</label><textarea id="esIn" placeholder="Es. peso 6,1 kg, tutto bene, prossimo controllo a febbraio"></textarea><button class="btn p" id="esSave" style="margin-top:14px">Salva</button><button class="btn" data-x style="margin-top:10px;background:none;color:var(--mute)">Annulla</button>`;
+ $('#esIn').value=a.esito||'';
+ sh.onclick=async ev=>{if(ev.target.closest('[data-x]')){closeSheet();return}if(ev.target.id!=='esSave')return;const {error}=await sb.from('privato').update({dati:{ora:a.ora||'',tipo:a.tipo,note:a.note||'',esito:$('#esIn').value.trim().slice(0,2000)}}).eq('id',a.id);if(error){toast('Non sono riuscita a salvare');return}closeSheet();toast('Salvato');loadPriv()};
+ $('#veil').classList.remove('hidden')});
+const delBtn=id=>`<button data-pdel="${esc(id)}">Elimina</button>`;
+async function renderMio(){
+ if(ms==='note'){
+  const q=$('#nSearch').value.trim().toLowerCase(),fd=$('#nFilter').value;
+  const l=priv.note.filter(n=>(!q||(n.testo||'').toLowerCase().includes(q))&&(!fd||n.giorno===fd));
+  await ensureUrls(l.map(n=>n.path));
+  $('#noteList').innerHTML=l.length?l.map(n=>`<div class="item"><div class="d">${esc(itDate(n.giorno))}</div><div>${esc(n.testo)}</div>${n.path?`<img src="${esc(src(n.path))}" alt="Foto della nota" loading="lazy">`:''}${delBtn(n.id)}</div>`).join(''):`<p class="muted">${q||fd?'Nessuna nota trovata.':'Qui finiscono le tue note su Leo: utili anche da mostrare al pediatra.'}</p>`;
+ }else if(ms==='app'){
+  const t=today(),key=a=>a.giorno+(a.ora||''),fut=priv.app.filter(a=>a.giorno>=t).sort((a,b)=>key(a).localeCompare(key(b))),past=priv.app.filter(a=>a.giorno<t);
+  const it=a=>`<div class="item"><div class="d">${esc(itDate(a.giorno))}${a.ora?' · '+esc(a.ora):''}</div><div>${esc(a.tipo)}${a.note?' — '+esc(a.note):''}</div>${a.esito?`<div style="margin-top:6px"><b>Com'è andata:</b> ${esc(a.esito)}</div>`:''}<button data-esito="${esc(a.id)}">${a.esito?'Modifica com\'è andata':'Scrivi com\'è andata'}</button> ${delBtn(a.id)}</div>`;
+  $('#appList').innerHTML=(fut.length?'<h3 style="margin-top:14px">In arrivo</h3>'+fut.map(it).join(''):'<p class="muted">Nessun appuntamento in arrivo.</p>')+(past.length?`<details style="margin-top:10px"><summary class="muted" style="min-height:44px">Passati (${past.length})</summary>${past.map(it).join('')}</details>`:'');
+ }else{
+  const l=[...priv.cre].sort((a,b)=>a.giorno.localeCompare(b.giorno));
+  $('#creList').innerHTML=l.length?[...l].reverse().map(c=>`<div class="item"><div class="d">${esc(itDate(c.giorno))}</div><div>${c.kg?esc(String(c.kg).replace('.',','))+' kg':''}${c.kg&&c.cm?' · ':''}${c.cm?esc(String(c.cm).replace('.',','))+' cm':''}</div>${delBtn(c.id)}</div>`).join(''):'<p class="muted">Segna peso e lunghezza dopo ogni visita: qui sopra vedrai la curva.</p>';
+  drawChart();
+ }
+}
+const cs=$('#creChart');
+function drawChart(){
+ const p=[...priv.cre].filter(c=>c.kg).sort((a,b)=>a.giorno.localeCompare(b.giorno));const W=cs.clientWidth,H=cs.clientHeight;if(!W)return;
+ if(p.length<2){cs.innerHTML=`<text x="${W/2}" y="${H/2}" text-anchor="middle" fill="currentColor" opacity=".6" font-size="15">Servono almeno due pesi per la curva</text>`;return}
+ const xs=p.map(c=>parseDay(c.giorno).getTime()),ys=p.map(c=>c.kg),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys)-0.3,y1=Math.max(...ys)+0.3,L=40,R=16,T=16,B=30;
+ const X=v=>L+(v-x0)/((x1-x0)||1)*(W-L-R),Y=v=>T+(1-(v-y0)/(y1-y0))*(H-T-B);const pts=p.map((c,i)=>[X(xs[i]).toFixed(1),Y(ys[i]).toFixed(1)]);
+ cs.innerHTML=`<line x1="${L}" y1="${H-B}" x2="${W-R}" y2="${H-B}" stroke="var(--line)" stroke-width="2"/><text x="${L-6}" y="${Y(y1)+4}" text-anchor="end" font-size="13" fill="var(--mute)">${y1.toFixed(1)}</text><text x="${L-6}" y="${Y(y0)}" text-anchor="end" font-size="13" fill="var(--mute)">${y0.toFixed(1)}</text><polyline points="${pts.map(q=>q.join(',')).join(' ')}" fill="none" stroke="var(--sky)" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>${pts.map(q=>`<circle cx="${q[0]}" cy="${q[1]}" r="6" fill="var(--coral)"/>`).join('')}<text x="${L}" y="${H-8}" font-size="13" fill="var(--mute)">${esc(new Date(x0).toLocaleDateString('it-IT',{day:'numeric',month:'short'}))}</text><text x="${W-R}" y="${H-8}" text-anchor="end" font-size="13" fill="var(--mute)">${esc(new Date(x1).toLocaleDateString('it-IT',{day:'numeric',month:'short'}))} · kg</text>`;
+}
+const ro=new ResizeObserver(drawChart);ro.observe(cs);
+function apptBanner(){const t=today(),dm=dayStr(new Date(Date.now()+864e5));const a=priv.app.filter(x=>x.giorno===t||x.giorno===dm).sort((x,y)=>(x.giorno+(x.ora||'')).localeCompare(y.giorno+(y.ora||'')));const el=$('#apptBanner');if(!a.length){el.classList.add('hidden');return}el.textContent=a.map(x=>`${x.giorno===t?'Oggi':'Domani'}${x.ora?' alle '+x.ora:''}: ${x.tipo}`).join(' · ');el.classList.remove('hidden')}
+
+/* ---------- info ---------- */
+function renderNums(){
+ const fixed=[{nome:'Guardia medica (non urgenze)',numero:'116117'},{nome:'Emergenze',numero:'112'}];
+ const row=(n,del)=>{const tel=String(n.numero||'').replace(/[^\d+]/g,'');return `<div class="num"><span>${esc(n.nome)}</span><span>${tel.length>=3?`<a href="tel:${esc(tel)}">${esc(n.numero)}</a>`:esc(n.numero)}${del?` <button data-ndel="${esc(n.id)}" style="border:0;background:none;color:var(--mute);font-size:14px;min-height:36px">Togli</button>`:''}</span></div>`};
+ $('#nums').innerHTML=numeri.map(n=>row(n,true)).join('')+fixed.map(n=>row(n,false)).join('');
+}
+async function loadNums(){const {data}=await sb.from('numeri').select('*');numeri=(data||[]).sort((a,b)=>String(a.nome).localeCompare(String(b.nome),'it'));renderNums()}
+$('#nums').addEventListener('click',async e=>{const b=e.target.closest('[data-ndel]');if(!b)return;if(b.dataset.ok!=='1'){b.dataset.ok='1';b.textContent='Tocca ancora';return}const {error}=await sb.from('numeri').delete().eq('id',b.dataset.ndel);if(error)toast('Non riesco a toglierlo');else{toast('Numero tolto');loadNums()}});
+$('#nuSave').addEventListener('click',async()=>{const n=$('#nuName').value.trim(),t=$('#nuTel').value.trim();if(!n||!t){toast('Scrivi nome e numero');return}const {error}=await sb.from('numeri').insert({nome:n.slice(0,60),numero:t.slice(0,40),ts:Date.now()});if(error){toast('Non sono riuscita a salvare');return}$('#nuName').value='';$('#nuTel').value='';toast('Numero aggiunto');loadNums()});
+function renderSil(){$('#silTog').classList.toggle('on',sil);$('#silTog').setAttribute('aria-pressed',sil);$('#silTxt').textContent=sil?'Notifiche spente: riaccendile quando tieni Leo':'Le notifiche sono accese'}
+$('#silTog').addEventListener('click',async()=>{sil=!sil;renderSil();const {error}=await sb.from('membri').update({silenzio:sil}).eq('user_id',uid);if(error){sil=!sil;renderSil();toast('Non riesco a cambiarlo');return}toast(sil?'Silenziatore acceso':'Notifiche riaccese')});
+let momDraft=false;
+$('#momTog').addEventListener('click',()=>{momDraft=!momDraft;$('#momTog').classList.toggle('on',momDraft);$('#momTog').setAttribute('aria-pressed',momDraft)});
+function applyMe(){$('nav button[data-v="mio"]').classList.toggle('hidden',!me.mamma);if(!me.mamma&&view==='mio')show('leo');$('#hello').textContent=me.nome?`Ciao ${me.nome}!`:'Ciao!';$('#meName').value=me.nome;momDraft=me.mamma;$('#momTog').classList.toggle('on',me.mamma);$('#momTog').setAttribute('aria-pressed',me.mamma);renderQuick()}
+$('#meSave').addEventListener('click',async()=>{const n=$('#meName').value.trim();if(!n){toast('Scrivi il tuo nome');return}const {error}=await sb.from('membri').update({nome:n.slice(0,40),mamma:momDraft}).eq('user_id',uid);if(error){toast('Non sono riuscita a salvare');return}me={nome:n,mamma:momDraft};applyMe();toast('Salvato')});
+
+/* ---------- notifiche push ---------- */
+const b64=s=>{const p='='.repeat((4-s.length%4)%4),r=atob((s+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from([...r].map(c=>c.charCodeAt(0)))};
+let swReg=null;
+async function pushState(){
+ const el=$('#pushTxt'),btn=$('#pushBtn');
+ if(!('serviceWorker' in navigator)||!('PushManager' in window)){el.textContent='Questo telefono o browser non supporta le notifiche. Prova con Chrome.';btn.classList.add('hidden');return}
+ const sub=swReg&&await swReg.pushManager.getSubscription();
+ if(Notification.permission==='denied'){el.textContent='Le notifiche sono bloccate: attivale dalle impostazioni del browser per questo sito.';btn.classList.add('hidden');return}
+ if(sub&&Notification.permission==='granted'){el.textContent='Attive su questo telefono.';btn.classList.add('hidden');$('#pushCard').classList.remove('warn');return sub}
+ el.textContent='Non ancora attive su questo telefono.';btn.classList.remove('hidden');$('#pushCard').classList.add('warn');
+}
+async function saveSub(sub){const j=sub.toJSON();await sb.from('push_subs').upsert({endpoint:j.endpoint,user_id:uid,sub:j})}
+$('#pushBtn').addEventListener('click',async()=>{
+ try{
+  const p=await Notification.requestPermission();if(p!=='granted'){pushState();return}
+  swReg=swReg||await navigator.serviceWorker.ready;
+  const sub=await swReg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64(cfg.vapid)});
+  await saveSub(sub);toast('Notifiche attivate!');pushState();
+ }catch{toast('Non riesco ad attivarle, riprova')}
+});
+let installEv=null;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEv=e;$('#installBtn').classList.remove('hidden')});
+$('#installBtn').addEventListener('click',async()=>{if(!installEv)return;installEv.prompt();await installEv.userChoice.catch(()=>{});installEv=null;$('#installBtn').classList.add('hidden')});
+
+/* ---------- avvio dati ---------- */
+function notify(e){
+ if(e.da===uid||e.avvisa===false)return;
+ if(!document.hidden&&!sil)toast(`${who(e.da)}: ${describe(e)}`);
+ if(view!=='leo'){unseen++;$('#dotLeo').classList.remove('hidden')}
+}
+async function loadAll(){
+ const [ev,mb,ft]=await Promise.all([
+  sb.from('eventi').select('*').order('ts',{ascending:false}).limit(400),
+  sb.from('membri').select('user_id,nome,mamma'),
+  sb.from('foto').select('*').order('ts',{ascending:false}).limit(500)]);
+ if(ev.error){bar('Non riesco a collegarmi. Controlla la connessione e riapri l\'app.');return}
+ bar('');eventi=ev.data||[];persone={};(mb.data||[]).forEach(m=>persone[m.user_id]=m);foto=ft.data||[];
+ renderLeo();renderPics();loadNums();loadPriv();if(view==='giorno')renderDay();
+}
+async function start(){
+ renderQuick();await loadAll();
+ sb.channel('leo')
+  .on('postgres_changes',{event:'INSERT',schema:'public',table:'eventi'},p=>{const e=p.new;if(eventi.some(x=>x.id===e.id))return;eventi.unshift(e);eventi.sort((a,b)=>b.ts-a.ts);notify(e);renderLeo();if(view==='giorno')renderDay()})
+  .on('postgres_changes',{event:'DELETE',schema:'public',table:'eventi'},p=>{eventi=eventi.filter(x=>x.id!==p.old.id);renderLeo()})
+  .on('postgres_changes',{event:'*',schema:'public',table:'membri'},p=>{const m=p.new;if(m&&m.user_id){persone[m.user_id]=m;renderLeo()}})
+  .on('postgres_changes',{event:'*',schema:'public',table:'foto'},async p=>{if(p.eventType==='INSERT'&&!foto.some(x=>x.id===p.new.id))foto.unshift(p.new);if(p.eventType==='DELETE')foto=foto.filter(x=>x.id!==p.old.id);renderPics()})
+  .on('postgres_changes',{event:'*',schema:'public',table:'numeri'},()=>loadNums())
+  .subscribe();
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)loadAll()});
+ const sub=await pushState();if(sub)saveSub(sub).catch(()=>{});
+}
+
+(async()=>{
+ if(!cfg.url||/INCOLLA/.test(cfg.url)||!window.supabase){$('#v-auth').classList.remove('hidden');$('#authForm').classList.add('hidden');$('#authHint').textContent='App non ancora configurata: manca il file config.js.';return}
+ sb=window.supabase.createClient(cfg.url,cfg.key,{auth:{persistSession:true,autoRefreshToken:true}});
+ if('serviceWorker' in navigator){try{swReg=await navigator.serviceWorker.register('./sw.js')}catch{}}
+ await afterLogin();
+})();
+}
+</script>
+</body>
+</html>

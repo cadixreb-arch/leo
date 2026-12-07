@@ -1,0 +1,1 @@
+window.LEO_CONFIG={url:"https://qzcrivtcqdllrttifrub.supabase.co",key:"sb_publishable_6THTRinHzNsC9mCh9Sdizg_MQllafUn",vapid:"BFtxKmdYvVnTQ17hYYi22wRWofAB0IStA_5tkfCl9q8h2kry83cF-f2j3SuT7lgh_YFmwtrGpPbSu9H6GxVrCcU"};
