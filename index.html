@@ -94,13 +94,14 @@ label{display:block;font-weight:700;font-size:15px;margin:12px 0 6px}
   .feed li{display:grid;grid-template-columns:52px minmax(0,1fr);gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}
   .feed time{font-weight:800;font-size:16px;white-space:nowrap}
   .feed .who{color:var(--mute);font-size:14px}
+  .feed li.mine{cursor:pointer}.feed .edit{color:var(--sky);font-weight:800}
   .tag{display:inline-block;font-size:13px;font-weight:700;border-radius:999px;padding:1px 9px;background:var(--skyb);color:var(--sky);margin-left:6px}
   .send{display:flex;gap:8px;margin-top:8px}.send input{flex:1}.send .btn{width:auto;flex:none}
   </style>
   <section id="v-leo" class="view">
     <div id="apptBanner" class="banner hidden"></div>
     <div class="grid" id="grid"></div>
-    <p class="muted" style="text-align:center;margin:4px 0 16px">Tocca un pulsante: poi scegli se avvisare Erica o salvarlo solo nel diario.</p>
+    <p class="muted" style="text-align:center;margin:4px 0 16px">Tocca un pulsante: poi scegli se avvisare Erica o salvarlo solo nel diario. Hai sbagliato? Tocca la riga nei messaggi o nella Giornata per correggerla.</p>
     <div class="card">
       <h3>Messaggi</h3>
       <div class="quick" id="quick"></div>
@@ -296,7 +297,7 @@ const QUICK_MOM=['Ok, grazie!','Che bello','Dagli il latte','Mettilo a nanna','C
 
 const cfg=window.LEO_CONFIG||{};
 let sb=null,uid=null,me={nome:'',mamma:false},sil=false,persone={},eventi=[],foto=[],numeri=[],priv={note:[],app:[],cre:[]},urls={};
-let unseen=0,view='leo',started=false;
+let unseen=0,view='leo',started=false,dayCache=[];
 
 function toast(t){const el=$('#toast');el.textContent=t;el.classList.remove('hidden');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.add('hidden'),3500)}
 function bar(t){const el=$('#msgBar');if(!t){el.classList.add('hidden');return}el.textContent=t;el.classList.remove('hidden')}
@@ -308,7 +309,7 @@ function describe(e){
  if(e.opt)t+=' · '+e.opt; if(e.ml)t+=` · ${e.ml} ml`; if(e.farmaco)t+=' · '+e.farmaco; if(e.temp)t+=` · ${e.temp}°`;
  if(e.durata)t+=` · ha dormito ${dur(e.durata)}`; if(e.nota)t+=' — '+e.nota; return t;
 }
-function li(e){return `<li><time>${hm(e.ts)}</time><div>${esc(describe(e))}${e.avvisa===false?'<span class="tag">solo diario</span>':''}<div class="who">${esc(who(e.da))}</div></div></li>`}
+function li(e){const mine=e.da===uid;return `<li${mine?` data-ev="${esc(e.id)}" class="mine"`:''}><time>${hm(e.ts)}</time><div>${esc(describe(e))}${e.avvisa===false?'<span class="tag">solo diario</span>':''}<div class="who">${esc(who(e.da))}${mine?' · <span class="edit">Modifica</span>':''}</div></div></li>`}
 
 /* ---------- accesso ---------- */
 let amode='login';
@@ -407,6 +408,50 @@ async function addEvent(e){
  return true;
 }
 
+/* ---------- modifica ---------- */
+function findEv(id){return eventi.find(x=>x.id===id)||dayCache.find(x=>x.id===id)}
+document.addEventListener('click',e=>{const l=e.target.closest('li[data-ev]');if(!l)return;const ev=findEv(l.dataset.ev);if(ev)openEdit(ev)});
+function openEdit(ev){
+ const sh=$('#sheet');let tipo=ev.tipo,opt=ev.opt||'';
+ const isText=ev.tipo==='msg'||ev.tipo==='nota';
+ const d=new Date(ev.ts),tval=pad(d.getHours())+':'+pad(d.getMinutes());
+ function body(){
+  const s=SK[tipo]||{};
+  return `<h2>Modifica</h2><p class="muted">Puoi correggere quello che hai segnato, oppure eliminarlo.</p>
+  ${isText?`<label for="edTxt">Testo</label><textarea id="edTxt">${esc(ev.testo||'')}</textarea>`:
+  `<h3 style="margin-top:12px">Cosa era</h3><div class="opts">${STATI.map(x=>`<button class="chip${x.k===tipo?' on':''}" data-et="${x.k}">${esc(x.t)}</button>`).join('')}</div>
+  ${s.o?`<h3>${esc(s.q)}</h3><div class="opts">${s.o.map(o=>`<button class="chip${o===opt?' on':''}" data-eo="${esc(o)}">${esc(o)}</button>`).join('')}</div>`:''}
+  ${s.ml?`<label for="edMl">Millilitri</label><input id="edMl" inputmode="numeric" value="${esc(ev.ml||'')}">`:''}
+  ${s.med?`<label for="edFar">Cosa gli hai dato</label><input id="edFar" value="${esc(ev.farmaco||'')}"><label for="edTemp">Temperatura</label><input id="edTemp" inputmode="decimal" value="${esc(ev.temp||'')}">`:''}
+  <label for="edNota">Nota</label><input id="edNota" value="${esc(ev.nota||'')}">`}
+  <label for="edOra">Ora</label><input id="edOra" type="time" value="${tval}">
+  <div class="row" style="margin-top:18px"><button class="btn p" id="edSave">Salva</button><button class="btn" id="edDel" style="color:var(--coral)">Elimina</button></div>
+  <button class="btn" data-x style="margin-top:10px;background:none;color:var(--mute)">Annulla</button>`;
+ }
+ sh.innerHTML=body();
+ sh.onclick=async e=>{
+  const t=e.target.closest('[data-et]');if(t){tipo=t.dataset.et;if(!(SK[tipo].o||[]).includes(opt))opt='';const keep={ml:$('#edMl')?.value,nota:$('#edNota')?.value,ora:$('#edOra').value};sh.innerHTML=body();if($('#edMl')&&keep.ml)$('#edMl').value=keep.ml;$('#edNota').value=keep.nota||'';$('#edOra').value=keep.ora;return}
+  const o=e.target.closest('[data-eo]');if(o){opt=o.dataset.eo;sh.querySelectorAll('[data-eo]').forEach(c=>c.classList.toggle('on',c===o));return}
+  if(e.target.closest('[data-x]')){closeSheet();return}
+  if(e.target.id==='edDel'){const b=e.target;if(b.dataset.ok!=='1'){b.dataset.ok='1';b.textContent='Tocca ancora per eliminare';return}
+   const {error}=await sb.from('eventi').delete().eq('id',ev.id);if(error){toast('Non riesco a eliminarlo');return}
+   eventi=eventi.filter(x=>x.id!==ev.id);dayCache=dayCache.filter(x=>x.id!==ev.id);closeSheet();toast('Eliminato');renderLeo();if(view==='giorno')renderDay();return}
+  if(e.target.id!=='edSave')return;
+  const up={};
+  const [hh,mm]=($('#edOra').value||tval).split(':').map(Number);const nd=new Date(ev.ts);nd.setHours(hh,mm,0,0);up.ts=nd.getTime();
+  if(isText){up.testo=$('#edTxt').value.trim().slice(0,500)}
+  else{const s=SK[tipo];up.tipo=tipo;up.opt=opt||null;up.nota=($('#edNota').value.trim().slice(0,300))||null;
+   up.ml=s.ml?(Math.round(num($('#edMl').value))||null):null;
+   up.farmaco=s.med?($('#edFar').value.trim().slice(0,120)||null):null;up.temp=s.med?num($('#edTemp').value):null;
+   if(tipo!=='sveglio')up.durata=null}
+  const {data,error}=await sb.from('eventi').update(up).eq('id',ev.id).select().single();
+  if(error||!data){toast('Non sono riuscita a salvare');return}
+  const rep=a=>a.map(x=>x.id===data.id?data:x).sort((a,b)=>b.ts-a.ts);eventi=rep(eventi);dayCache=rep(dayCache);
+  closeSheet();toast('Corretto!');renderLeo();if(view==='giorno')renderDay();
+ };
+ $('#veil').classList.remove('hidden');
+}
+
 /* ---------- chat ---------- */
 function renderQuick(){$('#quick').innerHTML=(me.mamma?QUICK_MOM:QUICK_CARER).map(q=>`<button class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join('')}
 $('#quick').addEventListener('click',async e=>{const b=e.target.closest('[data-q]');if(b&&await addEvent({tipo:'msg',testo:b.dataset.q,ts:Date.now(),avvisa:true}))toast('Inviato!')});
@@ -429,7 +474,7 @@ async function dayEvents(d){
 }
 function sleepMin(list,isToday){const asc=[...list].sort((x,y)=>x.ts-y.ts);let tot=0,st=null;for(const e of asc){if(e.tipo==='dorme')st=e.ts;else if(e.tipo==='sveglio'&&st){tot+=(e.ts-st)/6e4;st=null}}if(st&&isToday)tot+=(Date.now()-st)/6e4;return{tot,dorme:!!st}}
 async function renderDay(){
- const d=$('#dayPick').value||today(),isToday=d===today();const list=await dayEvents(d);
+ const d=$('#dayPick').value||today(),isToday=d===today();const list=await dayEvents(d);dayCache=list;
  const pappe=list.filter(e=>e.tipo==='pappa'),ml=pappe.reduce((a,e)=>a+(e.ml||0),0);
  const cacche=list.filter(e=>e.tipo==='pannolino'&&/Cacca|Tutte/.test(e.opt||'')).length,cambi=list.filter(e=>e.tipo==='pannolino').length,sl=sleepMin(list,isToday);
  $('#sum').innerHTML=[[pappe.length,'pappe'+(ml?` · ${ml} ml`:'')],[cacche,'cacche'],[sl.tot?dur(sl.tot):'0 min','di nanna'],[cambi,'pannolini cambiati']].map(([a,b])=>`<div><b>${esc(a)}</b><span class="muted">${esc(b)}</span></div>`).join('');
@@ -596,6 +641,7 @@ async function start(){
  renderQuick();await loadAll();
  sb.channel('leo')
   .on('postgres_changes',{event:'INSERT',schema:'public',table:'eventi'},p=>{const e=p.new;if(eventi.some(x=>x.id===e.id))return;eventi.unshift(e);eventi.sort((a,b)=>b.ts-a.ts);notify(e);renderLeo();if(view==='giorno')renderDay()})
+  .on('postgres_changes',{event:'UPDATE',schema:'public',table:'eventi'},p=>{const e=p.new;eventi=eventi.map(x=>x.id===e.id?e:x).sort((a,b)=>b.ts-a.ts);renderLeo();if(view==='giorno')renderDay()})
   .on('postgres_changes',{event:'DELETE',schema:'public',table:'eventi'},p=>{eventi=eventi.filter(x=>x.id!==p.old.id);renderLeo()})
   .on('postgres_changes',{event:'*',schema:'public',table:'membri'},p=>{const m=p.new;if(m&&m.user_id){persone[m.user_id]=m;renderLeo()}})
   .on('postgres_changes',{event:'*',schema:'public',table:'foto'},async p=>{if(p.eventType==='INSERT'&&!foto.some(x=>x.id===p.new.id))foto.unshift(p.new);if(p.eventType==='DELETE')foto=foto.filter(x=>x.id!==p.old.id);renderPics()})

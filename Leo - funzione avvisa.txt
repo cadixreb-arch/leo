@@ -1,0 +1,43 @@
+// Funzione "avvisa": manda la notifica a tutta la famiglia quando qualcuno scrive
+import { createClient } from "npm:@supabase/supabase-js@2.119.2";
+import webpush from "npm:web-push@3.6.7";
+
+const VAPID_PUBLIC = "BFtxKmdYvVnTQ17hYYi22wRWofAB0IStA_5tkfCl9q8h2kry83cF-f2j3SuT7lgh_YFmwtrGpPbSu9H6GxVrCcU";
+const VAPID_PRIVATE = "m2OyC2IiSiC-4fzi_8XX25reoMf1u-1_tHRigAWmMeA";
+webpush.setVapidDetails("mailto:app-leo@example.org", VAPID_PUBLIC, VAPID_PRIVATE);
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+};
+const out = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...cors, "Content-Type": "application/json" } });
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  try {
+    const url = Deno.env.get("SUPABASE_URL")!;
+    let key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+    try { const k = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}"); if (k.default) key = k.default; } catch (_) { /* usa la chiave vecchia */ }
+    const admin = createClient(url, key);
+    const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+    const { data: { user } } = await admin.auth.getUser(token);
+    if (!user) return out({ error: "non autorizzato" }, 401);
+    const { id, testo } = await req.json();
+    const { data: ev } = await admin.from("eventi").select("id,da,avvisa").eq("id", id).maybeSingle();
+    if (!ev || ev.da !== user.id || !ev.avvisa) return out({ inviati: 0 });
+    const { data: membri } = await admin.from("membri").select("user_id,nome,silenzio");
+    const autore = membri?.find((m) => m.user_id === user.id)?.nome ?? "Qualcuno";
+    const dest = (membri ?? []).filter((m) => !m.silenzio && m.user_id !== user.id).map((m) => m.user_id);
+    if (!dest.length) return out({ inviati: 0 });
+    const { data: subs } = await admin.from("push_subs").select("endpoint,sub").in("user_id", dest);
+    const body = JSON.stringify({ title: "Leo", body: `${autore}: ${String(testo ?? "").slice(0, 160)}` });
+    let n = 0;
+    await Promise.all((subs ?? []).map(async (s) => {
+      try { await webpush.sendNotification(s.sub, body, { TTL: 3600, urgency: "high" }); n++; }
+      catch (e) { const c = (e as { statusCode?: number }).statusCode; if (c === 404 || c === 410) await admin.from("push_subs").delete().eq("endpoint", s.endpoint); }
+    }));
+    return out({ inviati: n });
+  } catch (e) {
+    return out({ error: String(e) }, 500);
+  }
+});
