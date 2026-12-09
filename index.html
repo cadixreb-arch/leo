@@ -518,9 +518,11 @@ async function upload(file,privato){
  const blob=await shrink(file);const path=(privato?`privato/${uid}/`:`${uid}/`)+crypto.randomUUID()+'.jpg';
  const {error}=await sb.storage.from('foto').upload(path,blob,{contentType:'image/jpeg'});if(error)throw error;return path;
 }
+// Le foto si scaricano solo con il proprio accesso: nessun link condivisibile, restano solo nel telefono (blob:)
+const inCorso={};
 async function ensureUrls(paths){
  const need=[...new Set(paths.filter(p=>p&&!urls[p]))];if(!need.length)return;
- const {data}=await sb.storage.from('foto').createSignedUrls(need,60*60*12);(data||[]).forEach(x=>{if(x.signedUrl)urls[x.path]=x.signedUrl});
+ await Promise.all(need.map(p=>inCorso[p]||(inCorso[p]=sb.storage.from('foto').download(p).then(({data})=>{if(data)urls[p]=URL.createObjectURL(data)}).catch(()=>{}).finally(()=>{delete inCorso[p]}))));
 }
 const src=p=>urls[p]||'';
 let pf='all';
