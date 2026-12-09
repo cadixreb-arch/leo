@@ -100,6 +100,20 @@ label{display:block;font-weight:700;font-size:15px;margin:12px 0 6px}
   </style>
   <section id="v-leo" class="view">
     <div id="apptBanner" class="banner hidden"></div>
+    <style>
+    .seno{background:var(--skyb);border-radius:22px;padding:14px 16px;margin:16px 0 0}
+    .seno .row{margin-top:10px}.seno .btn{min-height:60px;font-size:17px;background:var(--bg);border:2px solid var(--line)}
+    .seno .btn.next{background:var(--sky);color:#fff;border-color:var(--sky)}
+    .seno small{display:block;color:var(--mute);font-size:14px;margin-top:8px}
+    .seno .undo{border:0;background:none;color:var(--mute);font-size:14px;min-height:36px;padding:0;margin-top:4px}
+    </style>
+    <div id="senoCard" class="seno hidden">
+      <h3>Allattamento <span class="muted" style="font-size:14px;font-weight:600">· lo vedi solo tu</span></h3>
+      <p id="senoTxt" style="margin:6px 0 0">Tocca il lato con cui hai allattato.</p>
+      <div class="row"><button class="btn" data-seno="sinistro">Seno sinistro</button><button class="btn" data-seno="destro">Seno destro</button></div>
+      <small id="senoOggi"></small>
+      <button class="undo hidden" id="senoUndo">Annulla l'ultima</button>
+    </div>
     <div class="grid" id="grid"></div>
     <p class="muted" style="text-align:center;margin:4px 0 16px">Tocca un pulsante: poi scegli se avvisare Erica o salvarlo solo nel diario. Hai sbagliato? Tocca la riga nei messaggi o nella Giornata per correggerla.</p>
     <div class="card">
@@ -224,7 +238,7 @@ label{display:block;font-weight:700;font-size:15px;margin:12px 0 6px}
     <div class="card">
       <h3>Chi sei</h3>
       <label for="meName">Il tuo nome</label><input id="meName">
-      <div class="sw" style="background:var(--bg);padding:12px 0"><div><b>Sono la mamma</b><span class="muted">Per Erica: le risposte pronte cambiano</span></div><button class="tog" id="momTog" aria-label="Sono la mamma" aria-pressed="false"></button></div>
+      <p class="muted" id="momInfo" style="margin:8px 0 12px"></p><button class="tog hidden" id="momTog" aria-hidden="true" tabindex="-1"></button>
       <button class="btn" id="meSave">Salva</button>
     </div>
     <div class="card" id="pushCard"><h3>Notifiche su questo telefono</h3><p class="muted" id="pushTxt" style="margin:6px 0 10px">Controllo…</p><button class="btn c hidden" id="pushBtn">Attiva le notifiche</button></div>
@@ -296,7 +310,7 @@ const QUICK_CARER=['Tutto bene','Ha mangiato','Ha fatto il ruttino','Dorme tranq
 const QUICK_MOM=['Ok, grazie!','Che bello','Dagli il latte','Mettilo a nanna','Chiamami quando puoi','Arrivo tra poco'];
 
 const cfg=window.LEO_CONFIG||{};
-let sb=null,uid=null,me={nome:'',mamma:false},sil=false,persone={},eventi=[],foto=[],numeri=[],priv={note:[],app:[],cre:[]},urls={};
+let sb=null,uid=null,me={nome:'',mamma:false},sil=false,persone={},eventi=[],foto=[],numeri=[],priv={note:[],app:[],cre:[],seno:[]},urls={};
 let unseen=0,view='leo',started=false,dayCache=[];
 
 function toast(t){const el=$('#toast');el.textContent=t;el.classList.remove('hidden');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.add('hidden'),3500)}
@@ -309,7 +323,7 @@ function describe(e){
  if(e.opt)t+=' · '+e.opt; if(e.ml)t+=` · ${e.ml} ml`; if(e.farmaco)t+=' · '+e.farmaco; if(e.temp)t+=` · ${e.temp}°`;
  if(e.durata)t+=` · ha dormito ${dur(e.durata)}`; if(e.nota)t+=' — '+e.nota; return t;
 }
-function li(e){const mine=e.da===uid;return `<li${mine?` data-ev="${esc(e.id)}" class="mine"`:''}><time>${hm(e.ts)}</time><div>${esc(describe(e))}${e.avvisa===false?'<span class="tag">solo diario</span>':''}<div class="who">${esc(who(e.da))}${mine?' · <span class="edit">Modifica</span>':''}</div></div></li>`}
+function li(e){const mine=e.da===uid||me.mamma;return `<li${mine?` data-ev="${esc(e.id)}" class="mine"`:''}><time>${hm(e.ts)}</time><div>${esc(describe(e))}${e.avvisa===false?'<span class="tag">solo diario</span>':''}<div class="who">${esc(who(e.da))}${mine?' · <span class="edit">Modifica</span>':''}</div></div></li>`}
 
 /* ---------- accesso ---------- */
 let amode='login';
@@ -417,7 +431,7 @@ function openEdit(ev){
  const d=new Date(ev.ts),tval=pad(d.getHours())+':'+pad(d.getMinutes());
  function body(){
   const s=SK[tipo]||{};
-  return `<h2>Modifica</h2><p class="muted">Puoi correggere quello che hai segnato, oppure eliminarlo.</p>
+  return `<h2>Modifica</h2><p class="muted">Puoi correggere quello che è stato segnato, oppure eliminarlo.</p>
   ${isText?`<label for="edTxt">Testo</label><textarea id="edTxt">${esc(ev.testo||'')}</textarea>`:
   `<h3 style="margin-top:12px">Cosa era</h3><div class="opts">${STATI.map(x=>`<button class="chip${x.k===tipo?' on':''}" data-et="${x.k}">${esc(x.t)}</button>`).join('')}</div>
   ${s.o?`<h3>${esc(s.q)}</h3><div class="opts">${s.o.map(o=>`<button class="chip${o===opt?' on':''}" data-eo="${esc(o)}">${esc(o)}</button>`).join('')}</div>`:''}
@@ -531,7 +545,7 @@ $('#nSearch').addEventListener('input',renderMio);$('#nFilter').addEventListener
 async function loadPriv(){
  const {data}=await sb.from('privato').select('*').eq('user_id',uid).order('giorno',{ascending:false});
  const r=(data||[]).map(x=>({id:x.id,giorno:x.giorno,ts:x.ts,...(x.dati||{})}));
- priv.note=r.filter((x,i)=>data[i].tipo==='nota');priv.app=r.filter((x,i)=>data[i].tipo==='app');priv.cre=r.filter((x,i)=>data[i].tipo==='cre');
+ priv.note=r.filter((x,i)=>data[i].tipo==='nota');priv.app=r.filter((x,i)=>data[i].tipo==='app');priv.cre=r.filter((x,i)=>data[i].tipo==='cre');priv.seno=r.filter((x,i)=>data[i].tipo==='seno').sort((a,b)=>b.ts-a.ts);renderSeno();
  if(view==='mio')renderMio();apptBanner();
 }
 async function addPriv(tipo,giorno,dati){const {error}=await sb.from('privato').insert({tipo,giorno,dati,ts:Date.now(),user_id:uid});if(error)throw error;await loadPriv()}
@@ -582,6 +596,26 @@ function drawChart(){
 const ro=new ResizeObserver(drawChart);ro.observe(cs);
 function apptBanner(){const t=today(),dm=dayStr(new Date(Date.now()+864e5));const a=priv.app.filter(x=>x.giorno===t||x.giorno===dm).sort((x,y)=>(x.giorno+(x.ora||'')).localeCompare(y.giorno+(y.ora||'')));const el=$('#apptBanner');if(!a.length){el.classList.add('hidden');return}el.textContent=a.map(x=>`${x.giorno===t?'Oggi':'Domani'}${x.ora?' alle '+x.ora:''}: ${x.tipo}`).join(' · ');el.classList.remove('hidden')}
 
+/* ---------- allattamento (solo mamma, privato) ---------- */
+function renderSeno(){
+ const card=$('#senoCard');card.classList.toggle('hidden',!me.mamma);if(!me.mamma)return;
+ const last=priv.seno[0];
+ $$('[data-seno]').forEach(b=>b.classList.remove('next'));
+ if(last){
+  const next=last.lato==='destro'?'sinistro':'destro';const ago=(Date.now()-last.ts)/6e4;
+  $('#senoTxt').innerHTML=`Ultima volta: <b>seno ${esc(last.lato)}</b> alle ${hm(last.ts)} (${dur(ago)} fa). Adesso tocca al <b>${next}</b>.`;
+  $(`[data-seno="${next}"]`).classList.add('next');
+ }else $('#senoTxt').textContent='Tocca il lato con cui hai allattato.';
+ const t0=parseDay(today()).getTime(),oggi=priv.seno.filter(x=>x.ts>=t0).slice().reverse();
+ $('#senoOggi').textContent=oggi.length?'Oggi: '+oggi.map(x=>`${x.lato==='destro'?'D':'S'} ${hm(x.ts)}`).join(' · '):'';
+ $('#senoUndo').classList.toggle('hidden',!last);
+}
+$('#senoCard').addEventListener('click',async e=>{
+ const b=e.target.closest('[data-seno]');
+ if(b){b.disabled=true;try{await addPriv('seno',today(),{lato:b.dataset.seno});toast('Segnato: seno '+b.dataset.seno)}catch{toast('Non sono riuscita a salvare')}b.disabled=false;return}
+ if(e.target.id==='senoUndo'){const u=e.target;if(u.dataset.ok!=='1'){u.dataset.ok='1';u.textContent='Tocca ancora per annullare';return}u.dataset.ok='';u.textContent="Annulla l'ultima";const l=priv.seno[0];if(!l)return;const {error}=await sb.from('privato').delete().eq('id',l.id);if(error)toast('Non riesco ad annullare');else loadPriv()}
+});
+
 /* ---------- info ---------- */
 function renderNums(){
  const fixed=[{nome:'Guardia medica (non urgenze)',numero:'116117'},{nome:'Emergenze',numero:'112'}];
@@ -595,8 +629,8 @@ function renderSil(){$('#silTog').classList.toggle('on',sil);$('#silTog').setAtt
 $('#silTog').addEventListener('click',async()=>{sil=!sil;renderSil();const {error}=await sb.from('membri').update({silenzio:sil}).eq('user_id',uid);if(error){sil=!sil;renderSil();toast('Non riesco a cambiarlo');return}toast(sil?'Silenziatore acceso':'Notifiche riaccese')});
 let momDraft=false;
 $('#momTog').addEventListener('click',()=>{momDraft=!momDraft;$('#momTog').classList.toggle('on',momDraft);$('#momTog').setAttribute('aria-pressed',momDraft)});
-function applyMe(){$('nav button[data-v="mio"]').classList.toggle('hidden',!me.mamma);if(!me.mamma&&view==='mio')show('leo');$('#hello').textContent=me.nome?`Ciao ${me.nome}!`:'Ciao!';$('#meName').value=me.nome;momDraft=me.mamma;$('#momTog').classList.toggle('on',me.mamma);$('#momTog').setAttribute('aria-pressed',me.mamma);renderQuick()}
-$('#meSave').addEventListener('click',async()=>{const n=$('#meName').value.trim();if(!n){toast('Scrivi il tuo nome');return}const {error}=await sb.from('membri').update({nome:n.slice(0,40),mamma:momDraft}).eq('user_id',uid);if(error){toast('Non sono riuscita a salvare');return}me={nome:n,mamma:momDraft};applyMe();toast('Salvato')});
+function applyMe(){try{renderSeno()}catch{};const mi=$('#momInfo');if(mi)mi.textContent=me.mamma?'Sei la mamma: puoi correggere tutto e hai il diario privato.':'Puoi correggere solo quello che scrivi tu.';$('nav button[data-v="mio"]').classList.toggle('hidden',!me.mamma);if(!me.mamma&&view==='mio')show('leo');$('#hello').textContent=me.nome?`Ciao ${me.nome}!`:'Ciao!';$('#meName').value=me.nome;momDraft=me.mamma;$('#momTog').classList.toggle('on',me.mamma);$('#momTog').setAttribute('aria-pressed',me.mamma);renderQuick()}
+$('#meSave').addEventListener('click',async()=>{const n=$('#meName').value.trim();if(!n){toast('Scrivi il tuo nome');return}const {error}=await sb.from('membri').update({nome:n.slice(0,40)}).eq('user_id',uid);if(error){toast('Non sono riuscita a salvare');return}me={nome:n,mamma:me.mamma};applyMe();toast('Salvato')});
 
 /* ---------- notifiche push ---------- */
 const b64=s=>{const p='='.repeat((4-s.length%4)%4),r=atob((s+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from([...r].map(c=>c.charCodeAt(0)))};
