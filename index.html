@@ -10,6 +10,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <script src="config.js"></script>
+<script src="voce.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -40,6 +41,22 @@ label{display:block;font-weight:700;font-size:15px;margin:12px 0 6px}
 .card{background:var(--card);border-radius:20px;padding:16px;margin:12px 0}
 .hidden{display:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<style>
+/* assistente a voce */
+#micFab{position:absolute;right:16px;top:16px;z-index:5;width:54px;height:54px;border-radius:50%;border:0;background:var(--coral);color:#fff;font-size:26px;box-shadow:0 4px 12px #0003}
+.vpanel{position:fixed;inset:0;z-index:60;background:var(--bg);display:flex;flex-direction:column}
+.vhead{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;background:var(--sky);color:#fff}
+.vhead button{border:0;background:#ffffff33;color:#fff;border-radius:12px;padding:8px 12px;font-weight:800}
+.vchat{flex:1;overflow:auto;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.vb{max-width:86%;padding:10px 14px;border-radius:18px;line-height:1.4}
+.vb.bot{background:var(--card);align-self:flex-start;border-bottom-left-radius:6px}
+.vb.me{background:var(--sky);color:#fff;align-self:flex-end;border-bottom-right-radius:6px}
+.vb.wide{max-width:100%;width:100%}
+.vb ul{margin:6px 0;padding-left:20px}.vb .opts{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.vin{display:flex;gap:8px;padding:10px 16px 16px;border-top:2px solid var(--line);background:var(--bg)}
+.vin input{flex:1}.vin button{flex:none;width:auto;min-width:54px;border:0;border-radius:14px;font-weight:800}
+.vin .mic{background:var(--butter)}.vin .mic.rec{background:var(--coral);color:#fff}.vin .go{background:var(--sky);color:#fff}
 </style>
 </head>
 <body>
@@ -72,7 +89,7 @@ label{display:block;font-weight:700;font-size:15px;margin:12px 0 6px}
   </form>
 </section>
 <div id="appWrap" class="hidden">
-<header class="top">
+<header class="top" style="position:relative"><button id="micFab" aria-label="Parla con l'app">🎤</button>
   <div class="wrap">
     <p class="muted" id="hello" style="margin:0 0 4px">Ciao!</p>
     <h1 id="ttl">Come sta Leo?</h1>
@@ -291,6 +308,12 @@ nav .dot{position:absolute;top:6px;right:calc(50% - 20px);width:12px;height:12px
 .viewer p{color:#fff;text-align:center;margin:12px 0}
 .viewer .row{width:100%;max-width:480px}
 </style>
+<div class="vpanel hidden" id="vpanel" role="dialog" aria-modal="true" aria-label="Assistente">
+  <div class="vhead"><b style="font-family:Fredoka,Nunito,sans-serif;font-size:20px">🎤 Parla con l'app</b><div style="display:flex;gap:8px"><button id="vEx">Esempi</button><button id="vClose2">Chiudi</button></div></div>
+  <div class="vchat" id="vchat"></div>
+  <p class="muted" id="vRec" style="margin:0 16px" hidden>Ti ascolto… quando hai finito tocca ⏹</p>
+  <form class="vin" id="vform"><input id="vtxt" placeholder="Scrivi o tocca 🎤 e parla…" autocomplete="off" aria-label="Messaggio"><button type="button" class="mic" id="vmic">🎤</button><button class="go">➤</button></form>
+</div>
 <div class="viewer hidden" id="viewer" role="dialog" aria-modal="true"><img id="vImg" alt=""><p id="vCap"></p><div class="row"><button class="btn p" id="vDown">Scarica la foto</button><button class="btn" id="vClose">Chiudi</button></div></div>
 <div class="veil hidden" id="veil"><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
 <div class="toast hidden" id="toast" role="status"></div>
@@ -769,6 +792,108 @@ async function start(){
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)loadAll()});
  const sub=await pushState();if(sub)saveSub(sub).catch(()=>{});
 }
+
+
+/* ---------- assistente a voce (non è un'intelligenza artificiale: capisce frasi fisse) ---------- */
+const VZ={chat:[],ctx:null,pending:null,rec:null,listening:false};
+const vb=(h,wide)=>VZ.chat.push({who:'bot',h,wide});
+const vme=t=>VZ.chat.push({who:'me',h:esc(t)});
+const EXV=[
+ 'Ha mangiato 120 ml alle 14 e mezza','Ha fatto la cacca e poi si è addormentato','Si è svegliato','È un po\' nervoso perché aveva sonno',
+ 'Tummy time 10 minuti','Gli ho dato la tachipirina, febbre 38,2','Sta giocando, è contento','Scrivi a Erica che stiamo uscendo',
+ 'Quando ha mangiato l\'ultima volta?','Quanto ha dormito oggi?','Quante cacche ha fatto oggi?','Ha preso la medicina?','Com\'è andata oggi?'];
+const EXV_MOM=['Seno destro','Nota privata: oggi aveva una bollicina sulla guancia','Appuntamento pediatra il 15 gennaio alle 10, portare il libretto','Pesa 6,2 kg ed è lungo 61 cm','Quando è il prossimo appuntamento?'];
+function vOpen(){if(!VZ.chat.length)vb(`Ciao${me.nome?' '+esc(me.nome):''}! 🐣 Dimmi cosa ha fatto Leo, oppure fammi una domanda. Prima di salvare ti faccio sempre controllare.`);$('#vpanel').classList.remove('hidden');vRender();setTimeout(()=>$('#vtxt').focus(),100)}
+function vClose(){if(VZ.rec)VZ.rec.stop();$('#vpanel').classList.add('hidden')}
+function vRender(){const c=$('#vchat');c.innerHTML=VZ.chat.map(m=>`<div class="vb ${m.who}${m.wide?' wide':''}">${m.h}</div>`).join('');c.scrollTop=c.scrollHeight;$('#vRec').hidden=!VZ.listening;$('#vmic').classList.toggle('rec',VZ.listening);$('#vmic').textContent=VZ.listening?'⏹':'🎤'}
+const evLabel=e=>{if(e.tipo==='seno')return 'Allattato · seno '+e.lato;const s=SK[e.tipo];let t=s?s.t:e.tipo;if(e.opt)t+=' · '+e.opt;if(e.ml)t+=` · ${e.ml} ml`;if(e.durata&&e.tipo==='tummy')t+=` · ${e.durata} min`;if(e.farmaco)t+=' · '+e.farmaco;if(e.temp)t+=` · ${String(e.temp).replace('.',',')}°`;if(e.nota)t+=' — '+e.nota;return t};
+const at=ts=>{const d=dayStr(new Date(ts));return (d===today()?'':d===dayStr(new Date(Date.now()-864e5))?'ieri ':itDate(d)+' ')+'alle '+hm(ts)};
+function vAskOpt(){
+ const p=VZ.pending,e=p.events.find(x=>(x.tipo==='nervoso'||x.tipo==='pannolino')&&!x.opt&&!x.skip);
+ if(e){VZ.ctx={asking:'opt',ev:e};const s=SK[e.tipo];vb(`${esc(s.q)}<div class="opts">${s.o.map(o=>`<button class="chip" data-vopt="${esc(o)}">${esc(o)}</button>`).join('')}<button class="chip" data-vopt="">Salta</button></div>`);return}
+ VZ.ctx=null;
+ const items=p.events.map(e=>`<li><b>${esc(evLabel(e))}</b> <span class="muted">${esc(at(e.ts||Date.now()))}</span></li>`).join('');
+ const onlyPriv=p.events.every(e=>e.tipo==='seno');
+ vb(`Ho capito così:<ul>${items}</ul>${p.events.some(e=>e.tipo==='seno')?'<p class="muted">Il seno lo vedi solo tu.</p>':''}
+  <div class="opts">${onlyPriv?'<button class="btn p" data-vsave="0">Salva</button>':`<button class="btn c" data-vsave="1">${me.mamma?'Avvisa tutti':'Avvisa Erica'}</button><button class="btn" data-vsave="0">Solo nel diario</button>`}<button class="btn" data-vno style="background:none;color:var(--mute)">Annulla</button></div>`,true);
+}
+function vConfirm(html,action){VZ.pending={action};vb(`${html}<div class="opts"><button class="btn p" data-vdo>Conferma</button><button class="btn" data-vno style="background:none;color:var(--mute)">Annulla</button></div>`,true)}
+async function vSaveEvents(avvisa){
+ const p=VZ.pending;VZ.pending=null;let ok=0;
+ for(const e of p.events){
+  const ts=e.ts||Date.now();
+  try{
+   if(e.tipo==='seno'){const {error}=await sb.from('privato').insert({tipo:'seno',giorno:dayStr(new Date(ts)),dati:{lato:e.lato},ts,user_id:uid});if(error)throw error;ok++;continue}
+   const x={tipo:e.tipo,ts,avvisa};
+   if(e.opt)x.opt=e.opt;if(e.ml)x.ml=e.ml;if(e.farmaco)x.farmaco=String(e.farmaco).slice(0,120);if(e.temp)x.temp=e.temp;if(e.nota)x.nota=String(e.nota).slice(0,300);
+   if(e.tipo==='tummy'){x.durata=e.durata||null}
+   if(e.tipo==='sveglio'){const last=eventi.find(y=>(y.tipo==='dorme'||y.tipo==='sveglio')&&y.ts<ts);if(last&&last.tipo==='dorme'&&ts-last.ts<12*3600e3)x.durata=Math.round((ts-last.ts)/60000)}
+   if(await addEvent(x))ok++;
+  }catch{}
+ }
+ if(p.events.some(e=>e.tipo==='seno'))loadPriv();
+ vb(ok===p.events.length?(p.events.every(e=>e.tipo==='seno')?'✅ Segnato, lo vedi solo tu.':avvisa?'✅ Fatto, avviso inviato!':'✅ Salvato nel diario.'):'⚠️ Non sono riuscita a salvare tutto. Controlla la connessione e riprova.');vRender();
+}
+async function vAnswer(r){
+ const d=r.day||today(),isToday=d===today(),quando=isToday?'oggi':(d===dayStr(new Date(Date.now()-864e5))?'ieri':itDate(d));
+ const list=await dayEvents(d);
+ const pappe=list.filter(e=>e.tipo==='pappa'),ml=pappe.reduce((a,e)=>a+(e.ml||0),0);
+ const pann=list.filter(e=>e.tipo==='pannolino'),cacche=pann.filter(e=>/Cacca|Tutte/.test(e.opt||'')).length;
+ const sl=sleepMin(list,isToday),tt=list.filter(e=>e.tipo==='tummy'&&e.durata).reduce((a,e)=>a+e.durata,0);
+ const meds=list.filter(e=>e.tipo==='medicina');
+ switch(r.ask){
+  case 'ultimapappa':{const l=eventi.find(e=>e.tipo==='pappa');if(!l)return vb('Non trovo pappe segnate.');const ago=(Date.now()-l.ts)/6e4;return vb(`L'ultima pappa è stata <b>${esc(at(l.ts))}</b> (${dur(ago)} fa)${l.opt?', ha mangiato '+esc(l.opt.toLowerCase()):''}${l.ml?`, ${l.ml} ml`:''}.`)}
+  case 'pappe':return vb(pappe.length?`${quando.charAt(0).toUpperCase()+quando.slice(1)} <b>${pappe.length} ${pappe.length>1?'pappe':'pappa'}</b>${ml?` · in tutto ${ml} ml`:''}: ${pappe.slice().reverse().map(e=>hm(e.ts)+(e.ml?` (${e.ml} ml)`:e.opt?` (${e.opt.toLowerCase()})`:'')).join(', ')}.`:`Nessuna pappa segnata ${quando}.`);
+  case 'sonno':return vb(`${quando.charAt(0).toUpperCase()+quando.slice(1)} ha dormito <b>${sl.tot?dur(sl.tot):'0 min'}</b>${sl.dorme&&isToday?' e adesso sta dormendo':''}.`);
+  case 'pannolini':return vb(`${quando.charAt(0).toUpperCase()+quando.slice(1)}: <b>${cacche} ${cacche===1?'cacca':'cacche'}</b> e ${pann.length} ${pann.length===1?'pannolino cambiato':'pannolini cambiati'}.`);
+  case 'tummy':return vb(`${quando.charAt(0).toUpperCase()+quando.slice(1)}: <b>${tt} min</b> di Tummy Time.`);
+  case 'medicina':return vb(meds.length?`${quando.charAt(0).toUpperCase()+quando.slice(1)} è stata segnata la medicina alle <b>${meds.slice().reverse().map(m=>hm(m.ts)+(m.farmaco?' ('+esc(m.farmaco)+')':'')+(m.temp?` · ${String(m.temp).replace('.',',')}°`:'')).join(', ')}</b>.<br>Controlla sempre prima di ridargliela.`:`Nessuna medicina segnata ${quando}.`);
+  case 'ora':{const l=eventi.find(e=>e.tipo==='dorme'||e.tipo==='sveglio');return vb(l?(l.tipo==='dorme'?`Sì, sta dormendo: si è addormentato ${esc(at(l.ts))} (${dur((Date.now()-l.ts)/6e4)} fa).`:`No, è sveglio: si è svegliato ${esc(at(l.ts))}.`):'Non trovo niente sulla nanna.')}
+  case 'riassunto':return vb(`<b>${esc(quando.charAt(0).toUpperCase()+quando.slice(1))}</b><ul><li>${pappe.length} ${pappe.length===1?'pappa':'pappe'}${ml?` · ${ml} ml`:''}</li><li>${cacche} ${cacche===1?'cacca':'cacche'} · ${pann.length} ${pann.length===1?'pannolino':'pannolini'}</li><li>${sl.tot?dur(sl.tot):'0 min'} di nanna</li><li>${tt} min di Tummy Time</li>${meds.length?`<li>Medicina alle ${meds.map(m=>hm(m.ts)).join(', ')}</li>`:''}</ul>`,true);
+  case 'numeri':{const all=[...numeri,{nome:'Guardia medica (non urgenze)',numero:'116117'},{nome:'Emergenze',numero:'112'}];return vb(all.map(n=>`${esc(n.nome)}: <a href="tel:${esc(String(n.numero).replace(/[^\d+]/g,''))}">${esc(n.numero)}</a>`).join('<br>'))}
+  case 'appuntamento':{if(!me.mamma)return vb('Gli appuntamenti li vede solo Erica.');const a=priv.app.filter(x=>x.giorno>=today()).sort((x,y)=>(x.giorno+(x.ora||'')).localeCompare(y.giorno+(y.ora||'')));return vb(a.length?a.slice(0,3).map(x=>`<b>${esc(x.tipo)}</b> · ${esc(itDate(x.giorno))}${x.ora?' alle '+esc(x.ora):''}${x.note?` — ${esc(x.note)}`:''}`).join('<br>'):'Nessun appuntamento in arrivo.')}
+  case 'peso':{if(!me.mamma)return vb('Le misure le vede solo Erica.');const c=priv.cre.find(x=>x.kg||x.cm);return vb(c?`Ultima misura (${esc(itDate(c.giorno))}): ${c.kg?`<b>${String(c.kg).replace('.',',')} kg</b>`:''}${c.kg&&c.cm?' · ':''}${c.cm?`<b>${String(c.cm).replace('.',',')} cm</b>`:''}.`:'Non ci sono ancora misure.')}
+  case 'seno':{if(!me.mamma)return vb('Questa parte la vede solo Erica.');const l=priv.seno[0];return vb(l?`Ultima volta seno <b>${esc(l.lato)}</b> ${esc(at(l.ts))}. Adesso tocca al <b>${l.lato==='destro'?'sinistro':'destro'}</b>.`:'Non hai ancora segnato il seno.')}
+  default:return vb('Non ho capito la domanda 😅 Tocca “Esempi” in alto per vedere cosa puoi chiedermi.');
+ }
+}
+async function vHandle(raw){
+ const c=VZ.ctx;
+ if(/^(annulla|lascia stare|niente|stop)$/i.test(raw.trim())){VZ.ctx=null;VZ.pending=null;vb('Ok, lasciamo stare.');return}
+ if(c&&c.asking==='opt'){const s=SK[c.ev.tipo],t=LV.norm(LV.cleanSpeech(raw));let o=s.o.find(x=>t.includes(x.toLowerCase().split(' ')[0].slice(0,5)));if(!o&&c.ev.tipo==='nervoso'){const m=LV.NERV_REASON.find(([re])=>re.test(t));if(m)o=m[1]}if(!o&&c.ev.tipo==='pannolino'){const e2=LV.parseEvent('pannolino '+t,Date.now());o=e2&&e2.opt}
+  if(!o){vb('Non ho capito, tocca una delle risposte qui sopra oppure “Salta”.');return}c.ev.opt=o;return vAskOpt()}
+ const r=LV.parse(raw,{now:Date.now(),today:today()});
+ VZ.ctx=null;VZ.pending=null;
+ if(r.kind==='ask'){await vAnswer(r);return}
+ if(r.kind==='eventi'){r.events.forEach(e=>{if(e.tipo==='seno'&&!me.mamma){e.tipo='pappa'}});VZ.pending={events:r.events};return vAskOpt()}
+ if(r.kind==='msg')return vConfirm(`Mando questo messaggio a ${me.mamma?'tutti':'Erica'}:<p><b>“${esc(r.testo)}”</b></p>`,async()=>{if(await addEvent({tipo:'msg',testo:r.testo.slice(0,500),ts:Date.now(),avvisa:true}))vb('✅ Inviato!');else vb('⚠️ Non sono riuscita a inviarlo.')});
+ if(r.kind==='nota')return vConfirm(`Salvo questa nota per tutti:<p><b>“${esc(r.testo)}”</b></p>`,async()=>{if(await addEvent({tipo:'nota',testo:r.testo.slice(0,500),ts:Date.now(),avvisa:true}))vb('✅ Nota salvata.');else vb('⚠️ Non sono riuscita a salvarla.')});
+ if(['privnota','app','cre'].includes(r.kind)&&!me.mamma){vb('Questa parte (diario privato, appuntamenti e misure) la può usare solo Erica.');return}
+ if(r.kind==='privnota')return vConfirm(`Salvo nel tuo diario privato (${esc(itDate(r.day))}):<p><b>“${esc(r.testo)}”</b></p><p class="muted">La vedi solo tu.</p>`,async()=>{try{await addPriv('nota',r.day,{testo:r.testo.slice(0,2000),path:''});vb('✅ Salvata nel tuo diario.')}catch{vb('⚠️ Non sono riuscita a salvarla.')}});
+ if(r.kind==='app')return vConfirm(`Nuovo appuntamento:<ul><li><b>${esc(r.tipo)}</b></li><li>${esc(itDate(r.day))}${r.ora?' alle '+esc(r.ora):' <span class="muted">(ora non detta)</span>'}</li>${r.note?`<li>${esc(r.note)}</li>`:''}</ul>`,async()=>{try{await addPriv('app',r.day,{ora:r.ora,tipo:r.tipo,note:(r.note||'').slice(0,300)});vb('✅ Appuntamento salvato.')}catch{vb('⚠️ Non sono riuscita a salvarlo.')}});
+ if(r.kind==='cre')return vConfirm(`Nuova misura (${esc(itDate(r.day))}):<ul>${r.kg?`<li>Peso: <b>${String(r.kg).replace('.',',')} kg</b></li>`:''}${r.cm?`<li>Lunghezza: <b>${String(r.cm).replace('.',',')} cm</b></li>`:''}</ul>`,async()=>{try{await addPriv('cre',r.day,{kg:r.kg,cm:r.cm});vb('✅ Misura salvata.')}catch{vb('⚠️ Non sono riuscita a salvarla.')}});
+ vb('Scusa, non ho capito 😅 Prova a dirlo in un altro modo, oppure tocca “Esempi” in alto.');
+}
+async function vSend(){const t=$('#vtxt').value.trim();if(!t)return;if(VZ.rec){VZ.noSend=true;VZ.rec.stop()}$('#vtxt').value='';vme(t);vRender();await vHandle(t);vRender()}
+$('#micFab').addEventListener('click',vOpen);$('#vClose2').addEventListener('click',vClose);
+$('#vEx').addEventListener('click',()=>{const l=me.mamma?[...EXV,...EXV_MOM]:EXV;vb(`Ecco cosa puoi dirmi (tocca per provare):<div class="opts">${l.map(x=>`<button class="chip" data-vex="${esc(x)}">${esc(x)}</button>`).join('')}</div><p class="muted">Il microfono usa la trascrizione di Google, come la tastiera.</p>`,true);vRender()});
+$('#vform').addEventListener('submit',e=>{e.preventDefault();vSend()});
+$('#vmic').addEventListener('click',()=>{
+ const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R){toast('Usa il microfono della tastiera per dettare');$('#vtxt').focus();return}
+ if(VZ.rec){VZ.rec.stop();return}
+ const rec=new R();rec.lang='it-IT';rec.interimResults=true;rec.continuous=true;const base=$('#vtxt').value?$('#vtxt').value.trim()+' ':'';VZ.noSend=false;
+ rec.onresult=e=>{let t='';for(let i=0;i<e.results.length;i++)t+=e.results[i][0].transcript;$('#vtxt').value=base+t};
+ rec.onend=()=>{VZ.rec=null;VZ.listening=false;vRender();if(!VZ.noSend&&$('#vtxt').value.trim()!==base.trim())vSend()};
+ rec.onerror=e=>{if(e.error==='not-allowed')toast('Consenti il microfono a Chrome per parlare')};
+ VZ.rec=rec;VZ.listening=true;vRender();rec.start();
+});
+$('#vchat').addEventListener('click',async e=>{
+ const ex=e.target.closest('[data-vex]');if(ex){$('#vtxt').value=ex.dataset.vex;$('#vtxt').focus();return}
+ const o=e.target.closest('[data-vopt]');if(o&&VZ.ctx&&VZ.ctx.asking==='opt'){const v=o.dataset.vopt;vme(v||'Salta');if(v)VZ.ctx.ev.opt=v;else VZ.ctx.ev.skip=true;vAskOpt();vRender();return}
+ const sv=e.target.closest('[data-vsave]');if(sv&&VZ.pending&&VZ.pending.events){sv.closest('.opts').querySelectorAll('button').forEach(b=>b.disabled=true);await vSaveEvents(sv.dataset.vsave==='1');return}
+ const d=e.target.closest('[data-vdo]');if(d&&VZ.pending&&VZ.pending.action){d.closest('.opts').querySelectorAll('button').forEach(b=>b.disabled=true);const a=VZ.pending.action;VZ.pending=null;await a();vRender();return}
+ if(e.target.closest('[data-vno]')){VZ.pending=null;VZ.ctx=null;vb('Ok, annullato.');vRender()}
+});
 
 (async()=>{
  if(!cfg.url||/INCOLLA/.test(cfg.url)||!window.supabase){$('#v-auth').classList.remove('hidden');$('#authForm').classList.add('hidden');$('#authHint').textContent='App non ancora configurata: manca il file config.js.';return}
